@@ -2,9 +2,186 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Ccircle cx=%228%22 cy=%228%22 r=%227%22 fill=%22%232a7fb8%22/%3E%3C/svg%3E" />
 <title>槳動日月潭 SmartPaddle｜視覺垂直切片</title>
+<!-- SmartPaddle touch layer: on-screen controls for phones/tablets. Keyboard still works. -->
+<style id="sp-touch-css">
+html.sp-touch,html.sp-touch body{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+html.sp-touch *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#sp-touch{position:fixed;inset:0;z-index:50;pointer-events:none;font-family:Noto Sans TC,Microsoft JhengHei,PingFang TC,system-ui,sans-serif;color:#fff;display:none}
+html.sp-touch #sp-touch{display:block}
+#sp-touch button{pointer-events:auto;touch-action:none;font:inherit;color:inherit;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.sp-pad{position:absolute;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-weight:800;letter-spacing:.04em;background:rgba(8,14,22,.38);border:3px solid;box-shadow:0 4px 18px rgba(0,0,0,.35);backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px);transition:transform .06s,background .06s}
+.sp-pad .k{font-size:.42em;line-height:1}
+.sp-pad .s{white-space:nowrap;font-size:.17em;font-weight:600;opacity:.85;line-height:1}
+.sp-pad{background:rgba(8,14,22,.5)}#sp-touch .sp-pad{border-width:3px;border-style:solid}#sp-touch .sp-pad.p1{border-color:#ff7a2e}#sp-touch .sp-pad.p2{border-color:#2fc6ff}.sp-pad.p1{border-color:#ff7a2e;color:#ffd2b5}
+.sp-pad.p2{border-color:#2fc6ff;color:#c4efff}
+.sp-pad.p1.on{background:rgba(255,122,46,.75);color:#fff;transform:scale(.92)}
+.sp-pad.p2.on{background:rgba(47,198,255,.75);color:#fff;transform:scale(.92)}
+.sp-tools{position:absolute;right:8px;top:9px;display:flex;gap:6px}
+.sp-tool{height:34px;min-width:40px;padding:0 10px;border-radius:8px;background:#1b2a38;border:1px solid #33485a!important;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:4px}
+.sp-tool.go{background:#2fbf71;color:#04140b}
+.sp-tool:active{filter:brightness(1.4)}
+.sp-cam{position:absolute;width:40px;height:34px;border-radius:8px;background:rgba(6,10,14,.72);border:1px solid #33485a!important;font-size:12px;font-weight:700;line-height:1.05}
+.sp-card{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(92vw,460px);background:rgba(6,10,14,.9);border:1px solid #2b3b48;border-radius:16px;padding:18px 18px 16px;text-align:center;pointer-events:auto;display:none}
+.sp-card h2{margin:0 0 10px;font-size:24px}
+.sp-card p{margin:6px 0;font-size:14px;line-height:1.55;color:#d5e2ea}
+.sp-card .big{display:block;width:100%;margin-top:12px;padding:14px 0;border-radius:12px;background:#2fbf71;color:#04140b;font-size:22px;font-weight:800}
+.sp-card .rot{color:#ffd45e}
+.sp-card .row{display:flex;gap:8px;margin-top:8px}
+.sp-card .row button{flex:1;padding:10px 0;border-radius:10px;background:#1b2a38;font-size:15px;font-weight:700}
+.sp-again{position:absolute;left:50%;transform:translateX(-50%);padding:12px 26px;border-radius:12px;background:#2fbf71;color:#04140b!important;font-size:18px;font-weight:800;display:none}
+/* compact game chrome on touch screens */
+html.sp-touch .d-center:not(.big):not(.results){display:none}
+html.sp-touch .d-center.results{top:40%}
+html.sp-touch .d-top{height:40px;padding:0 8px;gap:8px}
+html.sp-touch .d-mock{display:none}
+html.sp-touch .d-clock{margin-left:0;margin-right:auto}
+html.sp-touch .d-clock span{font-size:20px}
+html.sp-touch .d-bottom{height:28px;grid-template-rows:1fr;padding:2px 8px}
+html.sp-touch .d-ctl{display:none}
+html.sp-touch .d-tag{max-width:calc(100% - 64px);overflow:hidden;font-size:12px;white-space:nowrap}
+html.sp-touch .d-tag .d-focus{display:none}
+html.sp-touch .d-panel{transform:scale(.72);transform-origin:top right;top:48px}
+html.sp-narrow .d-brand{font-size:13px}
+html.sp-narrow .d-brand b{margin-right:0}
+html.sp-narrow .d-brand{font-size:0}html.sp-narrow .d-brand b{font-size:14px}
+html.sp-narrow .d-clock i{display:none}
+html.sp-narrow .d-tag .d-cam{display:none}
+html.sp-narrow .d-panel{transform:scale(.6)}
+@media (max-height:500px){.sp-card{padding:10px 14px;width:min(80vw,520px)}.sp-card h2{font-size:18px;margin-bottom:4px}.sp-card p{font-size:12.5px;margin:3px 0;line-height:1.4}.sp-card .big{padding:9px 0;font-size:18px;margin-top:6px}html.sp-touch .d-panel{transform:scale(.55)}html.sp-touch .d-src{display:none}}
+html.sp-narrow .sp-tool{min-width:36px;padding:0 7px;font-size:13px}
+</style>
+<script>
+(function(){
+  var qs=new URLSearchParams(location.search);
+  var coarse=window.matchMedia&&matchMedia('(pointer:coarse)').matches;
+  var touch=qs.get('touch')==='1'||(qs.get('touch')!=='0'&&(coarse||('ontouchstart' in window)||navigator.maxTouchPoints>0));
+  // Phones/tablets start on the light quality preset unless ?q= is given.
+  if(touch&&coarse&&!qs.has('q')){qs.set('q','0');history.replaceState(null,'',location.pathname+'?'+qs.toString()+location.hash);}
+  var meta=document.querySelector('meta[name=viewport]');
+  if(meta)meta.setAttribute('content','width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no');
+  var SP=window.__spTouch={enabled:false,rects:[],presses:0};
+  var CAMS={1:'GoPro',2:'追蹤',3:'空拍',4:'側面',5:'反拍',6:'低角',7:'全景',8:'終點'};
+  function key(code,k){var e=new KeyboardEvent('keydown',{key:k,code:code,bubbles:true,cancelable:true});window.dispatchEvent(e);}
+  var STROKE={p1:{left:['KeyA','a'],right:['KeyD','d']},p2:{left:['KeyJ','j'],right:['KeyL','l']}};
+  var root,pads={},tools={},cams={},card,again,wake=null;
+  function el(tag,cls,html,parent){var e=document.createElement(tag);if(cls)e.className=cls;if(html!=null)e.innerHTML=html;(parent||root).appendChild(e);return e;}
+  function press(btn,fn){
+    btn.addEventListener('pointerdown',function(e){e.preventDefault();e.stopPropagation();btn.classList.add('on');fn(e);});
+    var up=function(){btn.classList.remove('on');};
+    btn.addEventListener('pointerup',up);btn.addEventListener('pointercancel',up);btn.addEventListener('pointerleave',up);
+    btn.addEventListener('click',function(e){e.preventDefault();});
+  }
+  function enable(){
+    if(SP.enabled)return;SP.enabled=true;
+    document.documentElement.classList.add('sp-touch');
+    var d=window.__dual;if(d&&d.mv)d.resize();
+  }
+  SP.enable=enable;
+  function build(){
+    root=document.createElement('div');root.id='sp-touch';document.body.appendChild(root);
+    ['p1','p2'].forEach(function(p){
+      ['left','right'].forEach(function(side){
+        var k=STROKE[p][side];
+        var b=el('button','sp-pad '+p,'<span class="k">'+(side==='left'?'左':'右')+'</span><span class="s">'+(p==='p1'?'P1':'P2')+' · '+k[1].toUpperCase()+'</span>');
+        b.setAttribute('aria-label',(p==='p1'?'玩家1':'玩家2')+(side==='left'?'左槳':'右槳'));
+        press(b,function(){key(k[0],k[1]);SP.presses++;if(navigator.vibrate)try{navigator.vibrate(12);}catch(_){}});
+        b.dataset.pad=p+side;pads[p+side]=b;
+      });
+      var c=el('button','sp-cam','🎥<br>1');c.setAttribute('aria-label','切換鏡頭');
+      press(c,function(){var d=window.__dual;if(!d)return;var n=(d.camOf[p]%8)+1;d.setCam(n,p);});
+      cams[p]=c;
+    });
+    var bar=el('div','sp-tools');
+    tools.play=el('button','sp-tool go','▶',bar);press(tools.play,function(){key('Space',' ');});
+    tools.reset=el('button','sp-tool','↺',bar);tools.reset.setAttribute('aria-label','重置');press(tools.reset,function(){key('KeyR','r');});
+    tools.view=el('button','sp-tool','雙',bar);tools.view.setAttribute('aria-label','切換畫面');press(tools.view,function(){key('KeyM','m');});
+    var de=document.documentElement;
+    if(de.requestFullscreen||de.webkitRequestFullscreen){
+      tools.fs=el('button','sp-tool','⛶',bar);tools.fs.setAttribute('aria-label','全螢幕');
+      press(tools.fs,function(){
+        if(document.fullscreenElement||document.webkitFullscreenElement){(document.exitFullscreen||document.webkitExitFullscreen).call(document);return;}
+        var r=(de.requestFullscreen||de.webkitRequestFullscreen).call(de);
+        if(r&&r.then)r.then(function(){try{screen.orientation.lock('landscape').catch(function(){});}catch(_){}}).catch(function(){});
+      });
+    }
+    card=el('div','sp-card','<h2>雙人划船 200 m</h2>'+
+      '<p>每位玩家用<b>自己的兩顆大按鈕</b>划槳：<b>左、右交替</b>點得越快船越快；一直點同一邊會轉彎。</p>'+
+      '<p class="lay"></p><p class="rot"></p>'+
+      '<button class="big">點這裡開始</button>');
+    press(card.querySelector('.big'),function(){key('Space',' ');requestWake();});
+    again=el('button','sp-again','再來一場');press(again,function(){key('Space',' ');});
+    // stop iOS pinch / long-press / double-tap zoom
+    ['gesturestart','gesturechange'].forEach(function(t){document.addEventListener(t,function(e){if(SP.enabled)e.preventDefault();},{passive:false});});
+    document.addEventListener('contextmenu',function(e){if(SP.enabled)e.preventDefault();});
+    document.addEventListener('touchmove',function(e){if(SP.enabled)e.preventDefault();},{passive:false});
+    document.addEventListener('dblclick',function(e){if(SP.enabled)e.preventDefault();});
+    window.addEventListener('pointerdown',function(e){if(e.pointerType==='touch')enable();},true);
+  }
+  function requestWake(){try{if(navigator.wakeLock&&!wake)navigator.wakeLock.request('screen').then(function(w){wake=w;w.addEventListener('release',function(){wake=null;});}).catch(function(){});}catch(_){}}
+  function patch(d){
+    var orig=d.layout.bind(d);
+    d.layout=function(){
+      if(!SP.enabled)return orig();
+      var W=d.box.clientWidth,H=d.box.clientHeight,top=52,bot=36,g=6,m=6,h=H-top-bot,portrait=H>W*1.1,r;
+      if(d.mode!=='split'){r=[{cam:d.camOf[d.mode],target:d.mode,rect:{x:m,y:top,w:W-2*m,h:h}}];}
+      else if(portrait){var hh=Math.floor((h-g)/2);r=[{cam:d.camOf.p1,target:'p1',rect:{x:m,y:top,w:W-2*m,h:hh}},{cam:d.camOf.p2,target:'p2',rect:{x:m,y:top+hh+g,w:W-2*m,h:h-hh-g}}];}
+      else{var w=Math.floor((W-2*m-g)/2);r=[{cam:d.camOf.p1,target:'p1',rect:{x:m,y:top,w:w,h:h}},{cam:d.camOf.p2,target:'p2',rect:{x:m+w+g,y:top,w:W-2*m-g-w,h:h}}];}
+      SP.rects=r;SP.portrait=portrait;
+      return r;
+    };
+    if(SP.enabled)d.resize();
+  }
+  function place(){
+    var d=window.__dual;if(!d||!SP.enabled||!SP.rects.length)return;
+    var W=innerWidth,H=innerHeight;
+    document.documentElement.classList.toggle('sp-narrow',W<700);
+    var zones={};
+    if(SP.rects.length===2){SP.rects.forEach(function(v){zones[v.target]=v.rect;});}
+    else{var R=SP.rects[0].rect;
+      if(SP.portrait){var hh=R.h/2;zones.p1={x:R.x,y:R.y,w:R.w,h:hh};zones.p2={x:R.x,y:R.y+hh,w:R.w,h:R.h-hh};}
+      else{var hw=R.w/2;zones.p1={x:R.x,y:R.y,w:hw,h:R.h};zones.p2={x:R.x+hw,y:R.y,w:R.w-hw,h:R.h};}}
+    ['p1','p2'].forEach(function(p){
+      var z=zones[p];
+      var s=Math.round(Math.max(64,Math.min(130,z.w*0.3,z.h*0.36)));
+      var pad=Math.max(8,Math.round(s*0.12));
+      var y=z.y+z.h-s-pad;
+      [['left',z.x+pad],['right',z.x+z.w-s-pad]].forEach(function(a){
+        var b=pads[p+a[0]];b.style.width=b.style.height=s+'px';b.style.fontSize=s+'px';b.style.left=a[1]+'px';b.style.top=y+'px';});
+      var vr=null;SP.rects.forEach(function(v){if(v.target===p)vr=v.rect;});
+      var c=cams[p];
+      if(vr){c.style.display='';c.style.left=(vr.x+vr.w-46)+'px';c.style.top=(vr.y+6)+'px';c.innerHTML='🎥<br>'+d.camOf[p];}
+      else c.style.display='none';
+    });
+    var lay=card.querySelector('.lay'),rot=card.querySelector('.rot');
+    lay.textContent=SP.portrait?'直立：上半是玩家1（橘），下半是玩家2（藍）。':'左半是玩家1（橘），右半是玩家2（藍）。兩人可以共用一台平板／手機。';
+    rot.textContent=(SP.portrait&&Math.min(W,H)<600)?'建議把手機轉成橫向，畫面更大。':'';
+    again.style.top=Math.round(H*0.4+120)+'px';
+  }
+  function tick(){
+    var d=window.__dual;
+    if(d&&d.mv&&!d.__spPatched){d.__spPatched=true;patch(d);}
+    if(d&&SP.enabled){
+      var ph=d.sim?d.sim.state.phase:'IDLE';SP.phase=ph;
+      card.style.display=(ph==='IDLE'||ph==='PAUSED')?'block':'none';
+      card.querySelector('h2').textContent=ph==='PAUSED'?'已暫停':'雙人划船 200 m';
+      card.querySelector('.big').textContent=ph==='PAUSED'?'繼續':'點這裡開始';
+      again.style.display=ph==='FINISHED'?'block':'none';
+      tools.play.textContent=(ph==='RUNNING'||ph==='COUNTDOWN')?'❚❚':'▶';
+      tools.play.setAttribute('aria-label',(ph==='RUNNING'||ph==='COUNTDOWN')?'暫停':'開始');
+      tools.view.textContent=d.mode==='split'?'雙':d.mode==='p1'?'P1':'P2';
+      place();
+    }
+    requestAnimationFrame(tick);
+  }
+  function boot(){build();if(touch)enable();requestAnimationFrame(tick);
+    window.addEventListener('resize',function(){var d=window.__dual;if(d&&d.mv&&SP.enabled)setTimeout(function(){d.resize();},60);});}
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
+})();
+</script>
+
 <style>:root{--bg: #070a0f;--panel: rgba(10, 16, 24, .78);--line: rgba(255,255,255,.12);--acc: #ff5a1f;--acc2: #2fd3a6;--txt: #eef3f7;--dim: #9aa8b5}*{box-sizing:border-box}html,body,#app{margin:0;height:100%;background:var(--bg);color:var(--txt);font-family:Noto Sans TC,Microsoft JhengHei,PingFang TC,system-ui,sans-serif;overflow:hidden}.root,.stage{position:absolute;top:0;right:0;bottom:0;left:0}canvas{display:block}.view{position:absolute;border:1px solid var(--line);border-radius:3px;pointer-events:auto}.view.sub{cursor:pointer}.view.sub:hover{border-color:var(--acc2)}.view.main{pointer-events:none;border-color:#ff5a1f99}.camtag{position:absolute;left:6px;top:6px;font-size:12px;background:#0000008c;padding:2px 8px;border-radius:2px;letter-spacing:.02em;white-space:nowrap}.camtag b{color:var(--acc2);margin-right:4px}.camtag .pgm{margin-left:8px;background:#d6001c;color:#fff;padding:0 6px;border-radius:2px;font-weight:700}.topbar{position:absolute;left:8px;right:8px;top:8px;height:40px;display:flex;align-items:center;justify-content:space-between;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:0 12px}.brand{font-size:15px;display:flex;gap:10px;align-items:center;white-space:nowrap}.brand b{font-size:17px;letter-spacing:.06em}.brand .live{background:#d6001c;color:#fff;font-weight:800;padding:2px 8px;border-radius:2px;font-size:12px;animation:blink 1.6s infinite}.brand .sim{color:var(--dim);font-size:12px;border-left:1px solid var(--line);padding-left:10px}@keyframes blink{50%{opacity:.55}}.status{display:flex;gap:8px}.badge{font-size:12px;padding:3px 8px;border:1px solid var(--line);border-radius:2px;background:#ffffff0d;white-space:nowrap}.badge.demo{background:#f2b705;color:#111;font-weight:800;border:none}.badge.lnk-demo{color:#f2b705}.badge.lnk-connected{color:var(--acc2)}.badge.lnk-disconnected,.badge.lnk-stale{color:#ff6b6b}.gfx{position:absolute;pointer-events:none}.clock{position:absolute;right:14px;top:12px;text-align:right;background:linear-gradient(90deg,#080c1226,#080c12d1);padding:4px 12px;border-right:4px solid var(--acc)}.clock .t{font:700 30px/1.1 Roboto Mono,Consolas,monospace;letter-spacing:.02em}.clock .l{font-size:11px;color:var(--dim)}.lower{position:absolute;left:14px;bottom:14px;display:flex;flex-direction:column;gap:4px}.rank{display:flex;align-items:center;gap:0;font-size:14px}.rank .pos{background:var(--acc);color:#fff;font-weight:800;padding:3px 10px}.rank .nm{background:#080c12d9;padding:3px 12px}.rank .ln{background:#ffffff24;padding:3px 8px;font-size:12px}.metrics{display:flex;gap:2px}.metrics>div{background:#080c12d1;padding:4px 12px 3px;min-width:104px;position:relative}.metrics b{font:700 22px/1.1 Roboto Mono,Consolas,monospace}.metrics b.r{margin-left:8px}.metrics i{font-style:normal;font-size:11px;color:var(--dim);margin-left:3px}.metrics s{text-decoration:none;display:block;font-size:10.5px;color:var(--acc2)}.minimap{position:absolute;right:14px;bottom:14px;background:#080c12c7;border:1px solid var(--line);padding:4px;text-align:center}.minimap span{font-size:10px;color:var(--dim);display:block}.countdown,.finish{position:absolute;left:50%;top:22%;transform:translate(-50%);font:800 64px/1 Roboto Mono,monospace;color:#fff;text-shadow:0 4px 24px rgba(0,0,0,.6)}.finish{font-size:34px;background:#080c12cc;padding:10px 24px;border-left:6px solid var(--acc)}.director{position:absolute;right:8px;bottom:8px;width:calc(32% - 14px);display:flex;flex-direction:column;gap:6px;background:var(--panel);border:1px solid var(--line);border-radius:4px;padding:8px}.director .row{display:flex;flex-wrap:wrap;gap:5px;align-items:center}.director button{background:#1a2430;color:var(--txt);border:1px solid var(--line);border-radius:3px;padding:5px 9px;font-size:12px;cursor:pointer;font-family:inherit}.director button:hover{border-color:var(--acc2)}.director button.on{background:#d6001c;border-color:#d6001c}.director button:disabled{opacity:.4;cursor:default}.director .cams button{flex:1 0 22%;font-weight:700}.director .small{font-size:12px;color:var(--dim);gap:10px}.director select{margin-left:4px;background:#1a2430;color:var(--txt);border:1px solid var(--line)}.director .perf{margin-left:auto;font-family:Consolas,monospace;color:var(--acc2)}.director .help{font-size:11px;color:var(--dim)}.loading{position:absolute;top:0;right:0;bottom:0;left:0;display:grid;place-items:center;background:#070a0f;font-size:18px;letter-spacing:.1em}.modal{position:absolute;top:0;right:0;bottom:0;left:0;display:grid;place-items:center;background:#00000080}.modal .box{background:#121a24;border:1px solid var(--line);padding:18px 22px;border-radius:6px}.modal button{margin-right:8px;background:#1a2430;color:#fff;border:1px solid var(--line);padding:6px 14px;cursor:pointer}:root{--p1: #ff7a2e;--p2: #2fc6ff;--ink: #e9f1f5;--bg: #070b10}.dual-root{position:fixed;top:0;right:0;bottom:0;left:0;background:var(--bg);color:var(--ink);font-family:Noto Sans TC,Microsoft JhengHei,system-ui,sans-serif;overflow:hidden}.dual-stage{position:absolute;top:0;right:0;bottom:0;left:0}.dual-stage canvas{position:absolute;left:0;top:0;display:block}.d-top{position:absolute;left:6px;right:6px;top:6px;height:40px;display:flex;align-items:center;gap:14px;padding:0 12px;background:#0a1018eb;border:1px solid #1d2a36;border-radius:6px}.d-brand{font-size:15px;white-space:nowrap}.d-brand b{margin-right:6px}.d-sim{margin-left:10px;font-size:11px;color:#9fb2bf}.d-clock{margin-left:auto;margin-right:auto;display:flex;align-items:baseline;gap:8px}.d-clock span{font:700 24px ui-monospace,Consolas,monospace;letter-spacing:1px}.d-clock i{font-style:normal;font-size:11px;color:#9fb2bf}.d-mock{font-size:12px;font-weight:700;color:#1a1200;background:#ffcf33;padding:4px 8px;border-radius:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:42%}.d-mock em{font-style:normal;font-weight:400;margin-left:8px}.d-view{position:absolute;border:2px solid transparent;border-radius:3px;box-sizing:border-box}.d-view.p1{border-color:#ff7a2e8c}.d-view.p2{border-color:#2fc6ff8c}.d-view.focus.p1{border-color:var(--p1)}.d-view.focus.p2{border-color:var(--p2)}.d-tag{position:absolute;left:8px;top:8px;display:flex;align-items:center;gap:8px;font-size:13px;background:#060a0eb8;padding:3px 8px;border-radius:4px}.d-pl{font-weight:700;padding:1px 7px;border-radius:3px;color:#000}.d-pl.p1{background:var(--p1)}.d-pl.p2{background:var(--p2)}.d-pl.dir{background:#c8d2d8}.d-cam{color:#cfe0ea}.d-focus{font-size:11px;color:#ffd45e}.d-panel{position:absolute;right:8px;top:36px;display:grid;grid-template-columns:auto auto auto;gap:4px 12px;align-items:end;background:#060a0ebd;padding:6px 10px;border-radius:5px;border-left:4px solid}.d-panel.p1{border-left-color:var(--p1)}.d-panel.p2{border-left-color:var(--p2)}.d-rank{grid-row:span 2;font:800 34px ui-monospace,Consolas,monospace;align-self:center;padding-right:4px}.d-m{display:flex;align-items:baseline;gap:3px;flex-wrap:wrap;min-width:0}.d-m b{font:700 19px ui-monospace,Consolas,monospace}.d-m i{font-style:normal;font-size:11px;color:#9fb2bf;margin-right:4px}.d-m s{text-decoration:none;flex-basis:100%;font-size:11px;color:#8ea3b0}.d-src{grid-column:1 / -1;display:flex;gap:8px;flex-wrap:wrap;font-size:11px;color:#a9bac5}.d-src .lk{padding:0 5px;border-radius:3px;background:#3b2f00;color:#ffd45e}.d-src .lk.connected{background:#0e3b22;color:#6fe3a0}.d-src .lk.stale{background:#4a3300;color:#ffb547}.d-src .lk.disconnected{background:#4a0f12;color:#ff8a8a}.d-bottom{position:absolute;left:6px;right:6px;bottom:4px;height:50px;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr auto;column-gap:14px;padding:4px 10px;background:#0a1018eb;border:1px solid #1d2a36;border-radius:6px;box-sizing:border-box}.d-bar{display:flex;align-items:center;gap:8px;font-size:12px}.d-track{position:relative;flex:1;height:8px;background:#1b2731;border-radius:4px}.d-fill{position:absolute;left:0;top:0;bottom:0;border-radius:4px}.d-fill.p1{background:var(--p1)}.d-fill.p2{background:var(--p2)}.d-boat{position:absolute;top:-3px;width:3px;height:14px;background:#fff;transform:translate(-1px)}.d-dist{font:600 12px ui-monospace,Consolas,monospace;min-width:58px;text-align:right}.d-ctl{grid-column:1 / -1;display:flex;justify-content:space-between;gap:10px;font-size:11px;color:#8ea3b0;white-space:nowrap;overflow:hidden}.d-perf{color:#6fe3a0;font-family:ui-monospace,Consolas,monospace}.d-loading{position:absolute;top:0;right:0;bottom:0;left:0;display:grid;place-items:center;background:#05080cd9;font-size:18px}@media (max-width: 1300px){.d-sim,.d-mock em{display:none}.d-m b{font-size:17px}.d-rank{font-size:28px}}.d-absent{position:absolute;left:50%;top:45%;transform:translate(-50%,-50%);padding:10px 18px;border-radius:8px;background:#080c12c7;color:#e8eef5;font-size:15px;letter-spacing:.04em}.d-mock.play{background:#2fbf71;color:#04140b}.d-center{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);background:#060a0ed1;color:#fff;padding:18px 28px;border-radius:10px;text-align:center;display:flex;flex-direction:column;gap:8px;pointer-events:none;z-index:5}.d-center b{font-size:30px}.d-center span{font-size:15px;color:#d5e2ea;line-height:1.6}.d-center.big{background:transparent}.d-center.big b{font-size:140px;text-shadow:0 4px 24px rgba(0,0,0,.6)}.d-center.results span{font-size:22px;color:#fff}.d-center .hint{font-size:14px!important;color:#9fb2bf!important}
 </style>
 </head>
