@@ -19,4 +19,4 @@
 
 建議用電腦版 Chrome 或 Edge（需要 WebGL）。頁面約 6 MB。
 
-此 repo 只放可直接遊玩的單一 HTML 檔，不含原始碼。前一版（雙人＋觸控）為 commit 689f8d0，tag `v1-dual-touch`。
+此 repo 只放可直接遊玩的單一 HTML 檔，不含原始碼。前一版（雙人＋觸控）仍在歷史中：commit 689f8d0。
