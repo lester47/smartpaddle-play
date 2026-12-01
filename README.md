@@ -13,6 +13,10 @@
 
 **線上試玩：** https://lester47.github.io/smartpaddle-play/
 
+## 場景
+
+開始選單可選三個場景（風格模擬，非實地測繪）：臺灣・日月潭、日本・富士山湖畔、歐洲・阿爾卑斯山湖泊。比賽中按 O 可換場景（會重新開始）。上次選的場景會記住；網址加 `?theme=fuji-lakeside` 或 `?theme=alpine-lake` 可直接指定。
+
 ## 操作
 
 - 空白鍵：開始／暫停；R：重新開始；O：換玩法（會先暫停，換成另一種玩法需確認並重新開始）
@@ -26,4 +30,4 @@
 
 建議用電腦版 Chrome 或 Edge（需要 WebGL）。頁面約 6 MB。
 
-此 repo 只放可直接遊玩的單一 HTML 檔，不含原始碼。前幾版仍在歷史中：三級速度 = commit 40dc08e，單人陪練 v1 = commit f3634eb，雙人＋觸控 = commit 689f8d0。
+此 repo 只放可直接遊玩的單一 HTML 檔，不含原始碼。前幾版仍在歷史中：職業選手 = commit 0101c7b，三級速度 = commit 40dc08e，單人陪練 v1 = commit f3634eb，雙人＋觸控 = commit 689f8d0。
