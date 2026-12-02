@@ -83,6 +83,7 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:
 .gauge .mid{position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--muted)}
 .gauge .needle{position:absolute;top:2px;bottom:2px;width:8px;margin-left:-4px;border-radius:4px;background:var(--theta);left:50%;transition:left .08s linear}
 .gl{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:3px}
+.prog{margin-top:12px}.prog .row{justify-content:space-between}.prog p{margin:4px 0}.prog pre{margin:6px 0 0}
 </style>
 </head>
 <body>
@@ -128,30 +129,85 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:
     <button id="lvSave">下載錄到的資料 CSV</button>
     <span class="hint" id="lvRec"></span>
   </div>
-  <details style="margin-top:10px">
-    <summary>即時模式需要的 MakeCode 程式</summary>
-    <p><b>USB 序列埠（建議）</b>：用 Chrome 或 Edge 電腦版。micro:bit 用 USB 線接電腦，按「連接 USB」，選 micro:bit 那個序列埠。每秒 50 筆，每行 <code>時間ms,x,y,z</code>。</p>
-<pre>input.setAccelerometerRange(AcceleratorRange.FourG)
-serial.setBaudRate(BaudRate.BaudRate115200)
-loops.everyInterval(20, function () {
-    serial.writeLine("" + control.millis() + "," +
-        input.acceleration(Dimension.X) + "," +
-        input.acceleration(Dimension.Y) + "," +
-        input.acceleration(Dimension.Z))
-})</pre>
-    <p><b>藍牙（不用線）</b>：加入「bluetooth」擴充（會取代 radio），專案設定選「No Pairing Required」。藍牙比較慢，每秒 20 筆就好，只傳 <code>x,y,z</code>。用 Chrome（電腦或 Android）。</p>
-<pre>bluetooth.startUartService()
+  <p class="hint" style="margin-bottom:0">micro:bit 要先燒入下方「micro:bit 程式」的方法 B（USB）或方法 C（藍牙）。判斷參數就是「判斷參數」那一區，改了立刻生效。即時模式只能用「往前」的濾波，傾斜角會慢約 0.3 秒，所以每一下結束後約 0.2 秒才顯示結果，結果可能和事後分析有一點差別。</p>
+</section>
+
+<section class="card" id="code">
+  <h2>micro:bit 程式（MakeCode JavaScript）</h2>
+  <ol style="padding-left:20px;margin:0 0 10px">
+    <li>打開 <a href="https://makecode.microbit.org/" target="_blank" rel="noopener">makecode.microbit.org</a>，按「新增專案」。</li>
+    <li>上方切到 <b>JavaScript</b>，把原本的內容全部刪掉，按下面的「複製」再貼上。</li>
+    <li>方法 A 要先加擴充：左邊「擴充功能」搜尋 <b>datalogger</b>；方法 C 搜尋 <b>bluetooth</b>（會取代 radio），並在齒輪「專案設定」選 <b>No Pairing Required</b>。</li>
+    <li>按「下載」，把 .hex 燒進 micro:bit。可以再切回「積木」看對應的積木。</li>
+  </ol>
+  <div class="prog">
+    <div class="row"><b>方法 A：存在 micro:bit 裡（資料記錄器）</b><button class="copy" data-for="codeA">複製</button></div>
+    <p class="hint">按 A 開始／停止記錄（打勾＝記錄中），A+B 一起按清除舊資料。記完把 micro:bit 接電腦，打開 MICROBIT 磁碟的 <code>MY_DATA.HTM</code>，按 Download 得到 CSV，再到「1. 載入資料」上傳。每秒 50 筆。</p>
+<pre id="codeA">// 方法 A：資料記錄器（存在 micro:bit 裡，之後下載 CSV）
+let recording = false
 input.setAccelerometerRange(AcceleratorRange.FourG)
-bluetooth.onBluetoothConnected(function () { basic.showIcon(IconNames.Yes) })
-bluetooth.onBluetoothDisconnected(function () { basic.showIcon(IconNames.No) })
-loops.everyInterval(50, function () {
-    bluetooth.uartWriteLine("" +
-        input.acceleration(Dimension.X) + "," +
-        input.acceleration(Dimension.Y) + "," +
+datalogger.setColumnTitles(&quot;x&quot;, &quot;y&quot;, &quot;z&quot;)
+datalogger.includeTimestamp(FlashLogTimeStampFormat.Milliseconds)
+basic.showIcon(IconNames.No)
+input.onButtonPressed(Button.A, function () {
+    recording = !recording
+    if (recording) {
+        basic.showIcon(IconNames.Yes)
+    } else {
+        basic.showIcon(IconNames.No)
+    }
+})
+input.onButtonPressed(Button.AB, function () {
+    recording = false
+    datalogger.deleteLog()
+    basic.showIcon(IconNames.Skull)
+})
+loops.everyInterval(20, function () {
+    if (recording) {
+        datalogger.log(
+            datalogger.createCV(&quot;x&quot;, input.acceleration(Dimension.X)),
+            datalogger.createCV(&quot;y&quot;, input.acceleration(Dimension.Y)),
+            datalogger.createCV(&quot;z&quot;, input.acceleration(Dimension.Z))
+        )
+    }
+})</pre>
+  </div>
+  <div class="prog">
+    <div class="row"><b>方法 B：USB 序列埠即時傳（即時判斷用，建議）</b><button class="copy" data-for="codeB">複製</button></div>
+    <p class="hint">接 USB 線，用電腦版 Chrome 或 Edge 按上方「連接 USB」。每秒 50 筆，每行 <code>時間ms,x,y,z</code>。燒好後要先關掉 MakeCode 網頁的連線，序列埠才不會被佔用。</p>
+<pre id="codeB">// 方法 B：USB 序列埠即時傳（每秒 50 筆，每行：時間ms,x,y,z）
+input.setAccelerometerRange(AcceleratorRange.FourG)
+serial.setBaudRate(BaudRate.BaudRate115200)
+basic.showIcon(IconNames.Heart)
+loops.everyInterval(20, function () {
+    serial.writeLine(&quot;&quot; + control.millis() + &quot;,&quot; +
+        input.acceleration(Dimension.X) + &quot;,&quot; +
+        input.acceleration(Dimension.Y) + &quot;,&quot; +
         input.acceleration(Dimension.Z))
 })</pre>
-    <p class="hint">即時模式用的判斷參數就是下方「判斷參數」那一區，改了立刻生效。即時模式只能用「往前」的濾波，傾斜角會慢約 0.3 秒；所以每一下結束後約 0.2 秒才顯示結果（等傾斜角跟上），結果可能和事後分析有一點差別。</p>
-  </details>
+  </div>
+  <div class="prog">
+    <div class="row"><b>方法 C：藍牙即時傳（不用線）</b><button class="copy" data-for="codeC">複製</button></div>
+    <p class="hint">用 Chrome（電腦或 Android）按上方「連接藍牙」，選 BBC micro:bit。藍牙比較慢，每秒 20 筆，每行 <code>x,y,z</code>。連上時 micro:bit 會顯示打勾。</p>
+<pre id="codeC">// 方法 C：藍牙即時傳（每秒 20 筆，每行：x,y,z）
+// 先加入「bluetooth」擴充；專案設定選 No Pairing Required
+bluetooth.startUartService()
+input.setAccelerometerRange(AcceleratorRange.FourG)
+basic.showIcon(IconNames.No)
+bluetooth.onBluetoothConnected(function () {
+    basic.showIcon(IconNames.Yes)
+})
+bluetooth.onBluetoothDisconnected(function () {
+    basic.showIcon(IconNames.No)
+})
+loops.everyInterval(50, function () {
+    bluetooth.uartWriteLine(&quot;&quot; +
+        input.acceleration(Dimension.X) + &quot;,&quot; +
+        input.acceleration(Dimension.Y) + &quot;,&quot; +
+        input.acceleration(Dimension.Z))
+})</pre>
+  </div>
+  <p class="hint" style="margin-bottom:0">檔案分析也接受 <code>P1,x,y,z</code> 這種沒有時間的格式（用「取樣率」換算時間）。</p>
 </section>
 
 <section class="card">
@@ -243,45 +299,6 @@ loops.everyInterval(50, function () {
   <p class="hint">如果你的 micro:bit 是短邊沿槳桿，把「左右傾斜看哪一軸」改成 y；如果左右剛好相反，把「左右顛倒」改成「是」。</p>
 </section>
 
-<section class="card">
-  <details>
-    <summary>建議的 MakeCode 記錄程式（貼到 JavaScript 分頁）</summary>
-    <p><b>方法 A：存在 micro:bit 裡（資料記錄器擴充）</b>。按 A 開始／停止記錄，記完把 micro:bit 接電腦，打開 MICROBIT 磁碟裡的 <code>MY_DATA.HTM</code>，按「Download」得到 CSV，再上傳到這裡。每秒 50 筆。</p>
-<pre>// 擴充功能：搜尋「datalogger」加入
-let recording = false
-input.setAccelerometerRange(AcceleratorRange.FourG)
-datalogger.setColumnTitles("x", "y", "z")
-datalogger.includeTimestamp(FlashLogTimeStampFormat.Milliseconds)
-input.onButtonPressed(Button.A, function () {
-    recording = !recording
-    if (recording) basic.showIcon(IconNames.Yes)
-    else basic.clearScreen()
-})
-input.onButtonPressed(Button.AB, function () {
-    datalogger.deleteLog()          // 清除舊資料
-    basic.showIcon(IconNames.No)
-})
-loops.everyInterval(20, function () {
-    if (recording) {
-        datalogger.log(
-            datalogger.createCV("x", input.acceleration(Dimension.X)),
-            datalogger.createCV("y", input.acceleration(Dimension.Y)),
-            datalogger.createCV("z", input.acceleration(Dimension.Z))
-        )
-    }
-})</pre>
-    <p><b>方法 B：USB 序列埠即時傳</b>（MakeCode「顯示資料裝置」可下載 CSV，或用任何序列埠軟體存成文字檔）。每行 <code>時間ms,x,y,z</code>：</p>
-<pre>input.setAccelerometerRange(AcceleratorRange.FourG)
-serial.setBaudRate(BaudRate.BaudRate115200)
-loops.everyInterval(20, function () {
-    serial.writeLine("" + control.millis() + "," +
-        input.acceleration(Dimension.X) + "," +
-        input.acceleration(Dimension.Y) + "," +
-        input.acceleration(Dimension.Z))
-})</pre>
-    <p class="hint">也接受沒有時間的 <code>P1,x,y,z</code>（這時會用「取樣率」換算時間，請設成你實際的速度）。</p>
-  </details>
-</section>
 
 </main>
 <script>
@@ -918,6 +935,14 @@ $('lvSupport').textContent= sup.length? ('這個瀏覽器不支援 '+sup.join('�
 
 window.__live={Live,feedText,get live(){return live;},get counts(){return counts;},judge};
 })();
+</script>
+<script>
+document.querySelectorAll('button.copy').forEach(b=>b.addEventListener('click',async()=>{
+  const txt=document.getElementById(b.dataset.for).textContent;
+  let ok=false; try{ await navigator.clipboard.writeText(txt); ok=true; }catch(e){
+    const ta=document.createElement('textarea'); ta.value=txt; document.body.appendChild(ta); ta.select(); try{ ok=document.execCommand('copy'); }catch(_){} ta.remove(); }
+  b.textContent= ok?'已複製 ✓':'請手動選取複製'; setTimeout(()=>b.textContent='複製',1800);
+}));
 </script>
 </body>
 </html>
