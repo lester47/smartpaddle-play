@@ -113,6 +113,7 @@ td select{font:inherit;font-size:13px;padding:2px 4px;border:1px solid var(--lin
     <span id="lvStatus" class="hint">尚未連接</span>
   </div>
   <p class="hint" id="lvSupport" style="margin:6px 0 0"></p>
+  <p class="hint warn" id="lvBad" style="margin:4px 0 0"></p>
   <div class="livegrid">
     <div class="flash" id="lvFlash"><div class="big" id="lvFlashBig">準備好了</div><div class="small" id="lvFlashSmall">開始划槳後，每一下會在這裡顯示結果</div></div>
     <div class="tiltbox">
@@ -142,7 +143,8 @@ td select{font:inherit;font-size:13px;padding:2px 4px;border:1px solid var(--lin
     <button id="lvRestart">清掉，重新開始錄</button>
     <span class="hint" id="lvRec"></span>
   </div>
-  <p class="hint" style="margin-bottom:0">micro:bit 要先燒入下方「micro:bit 程式」的方法 D（槳＋接收端，建議）、方法 B（USB）或方法 C（藍牙）。方法 D 是把接收端插在電腦上，按「連接 USB」。一連上就開始錄，存檔前不用另外按開始；想從頭錄就按「清掉，重新開始錄」。判斷參數就是「判斷參數」那一區，改了立刻生效。即時模式只能用「往前」的濾波，傾斜角會慢約 0.3 秒，所以每一下結束後約 0.2 秒才顯示結果，結果可能和事後分析有一點差別。</p>
+  <details id="lvRaw" style="margin-top:8px"><summary class="hint">看收到的原始資料（除錯用，最近 12 行）</summary><pre id="lvRawTxt">（還沒收到）</pre></details>
+  <p class="hint" style="margin-bottom:0">micro:bit 要先燒入下方「micro:bit 程式」的方法 D（槳＋接收端，建議）、方法 B（USB）或方法 C（藍牙）。方法 D 是把接收端插在電腦上，按「連接 USB」，再按槳上的 A：倒數 3、2、1 後自動從頭錄，再按 A 停止。其他方法一連上就開始錄；想從頭錄就按「清掉，重新開始錄」。判斷參數就是「判斷參數」那一區，改了立刻生效。即時模式只能用「往前」的濾波，傾斜角會慢約 0.3 秒，所以每一下結束後約 0.2 秒才顯示結果，結果可能和事後分析有一點差別。</p>
 </section>
 
 <section class="card" id="code">
@@ -155,52 +157,112 @@ td select{font:inherit;font-size:13px;padding:2px 4px;border:1px solid var(--lin
   </ol>
   <div class="prog">
     <div class="row"><b>方法 D：槳上的 micro:bit 無線廣播 → 電腦端 micro:bit 接收（建議；不用加擴充）</b></div>
-    <p class="hint">兩片 micro:bit 用內建的無線電（radio，和藍牙同一個 2.4 GHz 晶片）互傳，比藍牙快：每秒 50 筆。槳上那片裝電池盒，一開機就一直廣播；接收端用 USB 線插電腦，用電腦版 Chrome 或 Edge 按上方「連接 USB」。每筆都有編號，網頁會算出掉了幾筆。無線電群組是 89，不會和比賽用的 P1／P2（群組 88）互相干擾。第二支槳把 <code>PADDLE_ID</code> 改成 2。</p>
+    <p class="hint">兩片 micro:bit 用內建的無線電（radio，和藍牙同一個 2.4 GHz 晶片）互傳，比藍牙快：每秒 50 筆。槳上那片裝電池盒，按 A 倒數 3、2、1 後開始廣播，再按 A 停止；接收端用 USB 線插電腦，用電腦版 Chrome 或 Edge 按上方「連接 USB」。每筆都有編號，網頁會算出掉了幾筆。無線電群組是 89，不會和比賽用的 P1／P2（群組 88）互相干擾。第二支槳把 <code>PADDLE_ID</code> 改成 2。</p>
     <div class="row"><b>D-1 槳端</b><button class="copy" data-for="codeD1">複製</button></div>
-<pre id="codeD1">// 槳端：每 20 毫秒（每秒 50 筆）用無線電廣播一次三軸加速度
-// 第二支槳把 PADDLE_ID 改成 2
+<pre id="codeD1">// 槳端：按 A → LED 倒數 3、2、1 → 開始每 20 毫秒（每秒 50 筆）廣播三軸加速度
+// 再按一次 A 停止。第二支槳把 PADDLE_ID 改成 2
 let PADDLE_ID = 1
 let seq = 0
+let run = 0
+let sending = false
+let busy = false
+let sn = control.deviceSerialNumber() &amp; 65535
 radio.setGroup(89)
 radio.setTransmitPower(7)
 basic.showNumber(PADDLE_ID)
+// 倒數訊號：3、2、1、0＝開始、255＝停止（網頁會跟著顯示）
+function sendMark (n: number) {
+    let m = pins.createBuffer(3)
+    m.setNumber(NumberFormat.UInt8LE, 0, PADDLE_ID)
+    m.setNumber(NumberFormat.UInt8LE, 1, 200)
+    m.setNumber(NumberFormat.UInt8LE, 2, n)
+    radio.sendBuffer(m)
+}
+input.onButtonPressed(Button.A, function () {
+    if (busy) {
+        return
+    }
+    if (sending) {
+        sending = false
+        sendMark(255)
+        sendMark(255)
+        basic.showIcon(IconNames.No)
+        return
+    }
+    busy = true
+    run = (run + 1) % 256
+    for (let n = 3; n &gt;= 1; n--) {
+        sendMark(n)
+        basic.showNumber(n)
+        basic.pause(900)
+    }
+    basic.clearScreen()
+    seq = 0
+    sendMark(0)
+    sendMark(0)
+    sending = true
+    busy = false
+})
 loops.everyInterval(20, function () {
-    let buf = pins.createBuffer(13)
+    if (!(sending)) {
+        return
+    }
+    let buf = pins.createBuffer(16)
     buf.setNumber(NumberFormat.UInt8LE, 0, PADDLE_ID)
     buf.setNumber(NumberFormat.UInt16LE, 1, seq)
     buf.setNumber(NumberFormat.UInt32LE, 3, control.millis())
     buf.setNumber(NumberFormat.Int16LE, 7, input.acceleration(Dimension.X))
     buf.setNumber(NumberFormat.Int16LE, 9, input.acceleration(Dimension.Y))
     buf.setNumber(NumberFormat.Int16LE, 11, input.acceleration(Dimension.Z))
+    buf.setNumber(NumberFormat.UInt16LE, 13, sn)
+    buf.setNumber(NumberFormat.UInt8LE, 15, run)
     radio.sendBuffer(buf)
     seq = (seq + 1) % 65536
     if (seq % 25 == 0) {
-        led.toggle(4, 4)
+        led.toggle(2, 2)
     }
 })</pre>
     <div class="row" style="margin-top:8px"><b>D-2 接收端（插電腦）</b><button class="copy" data-for="codeD2">複製</button></div>
 <pre id="codeD2">// 接收端：插在電腦 USB，把收到的資料一行一行送到網頁
-// 每行：P槳號,編號,槳的時間ms,x,y,z（單位 mg）
+// 資料：P槳號,編號,槳的時間ms,x,y,z,槳序號,第幾次,檢查碼（x,y,z 單位 mg）
+// 倒數：PC槳號,數字（3、2、1、0＝開始、255＝停止）
+// 收到時先放進佇列，只由一個迴圈寫序列埠，避免兩行交錯寫壞
+let queue: Buffer[] = []
 let count = 0
 radio.setGroup(89)
 serial.setBaudRate(BaudRate.BaudRate115200)
+serial.setTxBufferSize(128)
 basic.showIcon(IconNames.SmallDiamond)
 radio.onReceivedBuffer(function (buf) {
-    if (buf.length &lt; 13) {
-        return
+    if (queue.length &lt; 100) {
+        queue.push(buf)
     }
-    serial.writeLine("P" + buf.getNumber(NumberFormat.UInt8LE, 0) + "," +
-        buf.getNumber(NumberFormat.UInt16LE, 1) + "," +
-        buf.getNumber(NumberFormat.UInt32LE, 3) + "," +
-        buf.getNumber(NumberFormat.Int16LE, 7) + "," +
-        buf.getNumber(NumberFormat.Int16LE, 9) + "," +
-        buf.getNumber(NumberFormat.Int16LE, 11))
-    count += 1
-    if (count % 25 == 0) {
-        led.toggle(2, 2)
+})
+basic.forever(function () {
+    while (queue.length &gt; 0) {
+        let b = queue.shift()
+        let id = b.getNumber(NumberFormat.UInt8LE, 0)
+        if (b.length == 3 &amp;&amp; b.getNumber(NumberFormat.UInt8LE, 1) == 200) {
+            serial.writeString("PC" + id + "," + b.getNumber(NumberFormat.UInt8LE, 2) + "\r\n")
+        } else if (b.length &gt;= 16) {
+            let seq = b.getNumber(NumberFormat.UInt16LE, 1)
+            let ms = b.getNumber(NumberFormat.UInt32LE, 3)
+            let x = b.getNumber(NumberFormat.Int16LE, 7)
+            let y = b.getNumber(NumberFormat.Int16LE, 9)
+            let z = b.getNumber(NumberFormat.Int16LE, 11)
+            let sn = b.getNumber(NumberFormat.UInt16LE, 13)
+            let run = b.getNumber(NumberFormat.UInt8LE, 15)
+            let chk = (id + seq + ms % 100000 + x + y + z + sn + run + 300000) % 997
+            serial.writeString("P" + id + "," + seq + "," + ms + "," + x + "," + y + "," + z + "," + sn + "," + run + "," + chk + "\r\n")
+            count += 1
+            if (count % 25 == 0) {
+                led.toggle(2, 2)
+            }
+        }
     }
+    basic.pause(2)
 })</pre>
-    <p class="hint">接收端送到網頁的每一行：<code>P1,編號,槳的時間ms,x,y,z</code>。時間用槳自己的時鐘，所以無線電稍微延遲也不會影響圖。加速度計用預設的 ±2g，和 CreateAI 一樣。</p>
+    <p class="hint"><b>使用方式</b>：接收端插電腦、網頁按「連接 USB」→ 按槳上的 <b>A</b>，槳和網頁一起倒數 3、2、1 → 開始划槳，網頁會自動從頭錄 → 划完再按一次 <b>A</b> 停止 → 按「下載錄到的資料 CSV」。接收端送到網頁的每一行：<code>P1,編號,槳的時間ms,x,y,z,槳序號,第幾次,檢查碼</code>。檢查碼不對的行（傳輸中壞掉）會丟掉，不會畫進圖裡；兩片槳都設成同一個號碼時，網頁只收第一片並提醒你。時間用槳自己的時鐘，所以無線電稍微延遲也不會影響圖。加速度計用預設的 ±2g，和 CreateAI 一樣。</p>
   </div>
   <div class="prog">
     <div class="row"><b>方法 A：存在 micro:bit 裡（資料記錄器）</b><button class="copy" data-for="codeA">複製</button></div>
@@ -900,6 +962,7 @@ let hist=[];            // [t,th,F] for chart
 let arr=[], last=null, t0dev=null, tArrive0=null, lineBuf='', rxCount=0, rxSince=performance.now(), dirty=true;
 let counts={L:0,R:0,X:0};
 let pid=null, lastSeq=null, lost=0, got=0;   // method D (radio): paddle id, sequence numbers
+let psn=null, bad=0, other=0, rawLog=[], curRun=null, lastMark=null;      // paddle serial lock, bad lines, lines from another paddle, recent raw lines
 
 function status(txt){ $('lvStatus').textContent=txt; }
 function setRunning(on){ $('lvStop').disabled=!on; ['lvSerial','lvBle','lvSim'].forEach(id=>$(id).disabled=on); }
@@ -910,15 +973,35 @@ function feedText(chunk){
   if(lineBuf.length>500) lineBuf='';
 }
 function feedLine(line){
-  // method D receiver: P<id>,<seq>,<paddle ms>,x,y,z
-  const m=line.trim().match(/^P(\d+),(\d+),(\d+),(-?\d+),(-?\d+),(-?\d+)\s*$/);
-  if(m){
-    const id=+m[1], seq=+m[2], ms=+m[3], want=$('lvPid').value;
-    if(want==='auto'){ if(pid===null) pid=id; if(id!==pid) return; } else if(id!==+want) return;
-    if(lastSeq!==null){ const gap=(seq-lastSeq+65536)%65536; if(gap===0) return; if(gap>1 && gap<1000) lost+=gap-1; }
+  rawLog.push(line); if(rawLog.length>12) rawLog.shift();
+  // method D receiver: P<id>,<seq>,<paddle ms>,x,y,z[,<paddle serial>,<check>]
+  const mk=line.trim().match(/^PC(\d+),(\d+)$/);
+  if(mk){ const id=+mk[1], n=+mk[2], want=$('lvPid').value;
+    if((want==='auto' && (pid===null||id===pid)) || id===+want){ if(pid===null && want==='auto') pid=id; onMark(n); }
+    return; }
+  if(/^\s*P\d/.test(line)){
+    const m=line.trim().match(/^P(\d+),(\d+),(\d+),(-?\d+),(-?\d+),(-?\d+)(?:,(\d+),(\d+),(\d+))?$/);
+    if(!m){ bad++; return; }
+    const id=+m[1], seq=+m[2], ms=+m[3], x=+m[4], y=+m[5], z=+m[6], want=$('lvPid').value;
+    let run=null;
+    if(m[9]!==undefined){
+      const sn=+m[7]; run=+m[8];
+      if(((id+seq+ms%100000+x+y+z+sn+run+300000)%997)!==+m[9]){ bad++; return; }
+      if(want==='auto'||id===+want){ if(psn===null) psn=sn; else if(sn!==psn){ other++; return; } }
+    }
+    if(seq>65535||Math.max(Math.abs(x),Math.abs(y),Math.abs(z))>8000){ bad++; return; }
+    if(want==='auto'){ if(pid===null) pid=id; if(id!==pid){ other++; return; } } else if(id!==+want) return;
+    if(run!==null){
+      if(curRun==='pending') curRun=run;
+      else if(curRun!==null && run!==curRun){ newTake(); curRun=run; }   // paddle restarted (missed the countdown)
+      else if(curRun===null) curRun=run;
+    }
+    if(lastSeq!==null){ const gap=(seq-lastSeq+65536)%65536; if(gap===0) return; if(gap>1 && gap<500) lost+=gap-1; }
     lastSeq=seq; got++;
-    if(t0dev===null || (last && ms/1000-t0dev<last.t-1)) t0dev=ms/1000-(last?last.t+0.02:0);  // first packet or paddle restarted
-    sample(ms/1000-t0dev,+m[4],+m[5],+m[6],seq,id); return;
+    let t=ms/1000-(t0dev??0);
+    if(t0dev===null || (last && (t<last.t-0.5 || t>last.t+5))){ t0dev=ms/1000-(last?last.t+0.02:0); t=ms/1000-t0dev; }  // first packet, paddle restarted or long gap
+    if(last && t<=last.t) return;   // never let time go backwards
+    sample(t,x,y,z,seq,id); return;
   }
   const nums=(line.match(/-?\d+(?:\.\d+)?/g)||[]).map(Number);
   const hasTag=/^[A-Za-z]/.test(line.trim());
@@ -932,6 +1015,19 @@ function feedLine(line){
   else return;
   if(Math.max(Math.abs(x),Math.abs(y),Math.abs(z))<20 && !/\d{3}/.test(line)){ x*=1000;y*=1000;z*=1000; }
   sample(t,x,y,z);
+}
+/* paddle countdown (method D): 3,2,1 → 0 = start (new recording), 255 = stopped */
+function newTake(){
+  live.reset(); hist=[]; rows=[]; last=null; t0dev=null; lastSeq=null; lost=0; got=0; bad=0; other=0;
+  counts={L:0,R:0,X:0}; updCounts(); dirty=true;
+}
+function onMark(n){
+  if(n===lastMark) return; lastMark=n;
+  const f=$('lvFlash'), big=$('lvFlashBig'), small=$('lvFlashSmall');
+  f.className='flash'; void f.offsetWidth; f.classList.add('pop');
+  if(n>=1 && n<=9){ big.textContent=String(n); small.textContent='槳按了 A，準備划…'; }
+  else if(n===0){ newTake(); curRun='pending'; big.textContent='開始划！'; small.textContent='從現在開始錄（舊的資料已清掉）'; }
+  else if(n===255){ big.textContent='已停止'; small.textContent='槳按了 A 停止。按下方「下載錄到的資料 CSV」存檔'; }
 }
 function sample(t,x,y,z,seq,id){
   const P=S.getP();
@@ -964,7 +1060,9 @@ const cv=$('lvC');
 function drawLive(){
   requestAnimationFrame(drawLive);
   const nowMs=performance.now();
-  if(nowMs-rxSince>1000){ $('lvLost').textContent= lastSeq===null?'–': lost+'（'+(100*lost/Math.max(1,lost+got)).toFixed(1)+'%）'; const hz=rxCount/((nowMs-rxSince)/1000); $('lvHz').textContent= src? Math.round(hz)+' 筆/秒':'–'; rxCount=0; rxSince=nowMs; $('lvRec').textContent= rows.length? ('已錄 '+rows.length+' 筆、'+(rows[rows.length-1][0]-rows[0][0]).toFixed(1)+' 秒'):''; }
+  if(nowMs-rxSince>1000){ $('lvLost').textContent= lastSeq===null?'–': lost+'（'+(100*lost/Math.max(1,lost+got)).toFixed(1)+'%）';
+    $('lvBad').textContent= (bad||other)? ('傳輸壞掉丟掉 '+bad+' 行'+(other?'；另一片同號的槳 '+other+' 行（已忽略，請把第二支槳的 PADDLE_ID 改成 2）':'')) : '';
+    if($('lvRaw').open) $('lvRawTxt').textContent=rawLog.join('\n')||'（還沒收到）'; const hz=rxCount/((nowMs-rxSince)/1000); $('lvHz').textContent= src? Math.round(hz)+' 筆/秒':'–'; rxCount=0; rxSince=nowMs; $('lvRec').textContent= rows.length? ('已錄 '+rows.length+' 筆、'+(rows[rows.length-1][0]-rows[0][0]).toFixed(1)+' 秒'):''; }
   if(!dirty) return; dirty=false;
   const P=S.getP();
   if(last){
@@ -997,7 +1095,7 @@ function drawLive(){
   g.strokeStyle=css('--theta'); for(const v of [P.Th,-P.Th]){ y=YT(v); g.beginPath(); g.moveTo(L,y); g.lineTo(R,y); g.stroke(); }
   g.setLineDash([]); g.globalAlpha=1;
   drawRaw(tStart,tEnd);
-  const line=(idx,Y,color,w)=>{ g.strokeStyle=color; g.lineWidth=w; g.beginPath(); let first=true; for(const h of hist){ if(h[0]<tStart) continue; const px=X(h[0]),py=Y(h[idx]); first?g.moveTo(px,py):g.lineTo(px,py); first=false; } g.stroke(); };
+  const line=(idx,Y,color,w)=>{ g.strokeStyle=color; g.lineWidth=w; g.beginPath(); let first=true, pt=-Infinity; for(const h of hist){ if(h[0]<tStart) continue; const px=X(h[0]),py=Y(h[idx]); (first||h[0]<pt)?g.moveTo(px,py):g.lineTo(px,py); first=false; pt=h[0]; } g.stroke(); };
   line(1,YT,css('--theta'),1.8); line(2,YF,css('--force'),1.5);
   if(!last){ g.fillStyle=css('--muted'); g.font='14px system-ui,sans-serif'; g.textAlign='center'; g.textBaseline='middle'; g.fillText('連接 micro:bit 或按「模擬串流」',W/2,H/2); }
 }
@@ -1012,13 +1110,13 @@ function drawRaw(tStart,tEnd){
   lo=Math.floor(lo/500)*500; hi=Math.ceil(hi/500)*500;
   const X=t=>L+(t-tStart)/(tEnd-tStart)*(R-L), Y=v=>T+(hi-v)/(hi-lo)*(B-T);
   g.font='11px system-ui,sans-serif'; g.lineWidth=1; g.strokeStyle=css('--grid'); g.fillStyle=css('--muted'); g.textAlign='right'; g.textBaseline='middle';
-  const step=(hi-lo)>3000?1000:500;
+  const step=Math.max(500,Math.ceil((hi-lo)/6/500)*500);
   for(let v=lo;v<=hi;v+=step){ const y=Math.round(Y(v))+.5; g.beginPath(); g.moveTo(L,y); g.lineTo(R,y); g.stroke(); g.fillText(v,L-5,y); }
   g.textAlign='center'; g.textBaseline='top';
   for(let s=Math.ceil(tStart);s<=tEnd;s+=2){ g.fillText(s+'s',X(s),B+5); }
   for(const [k,col] of [[3,'--x'],[4,'--y'],[5,'--z']]){
     g.strokeStyle=css(col); g.lineWidth=1.4; g.beginPath(); let first=true;
-    for(const h of hist){ if(h[0]<tStart||h[3]===undefined) continue; const px=X(h[0]),py=Y(h[k]); first?g.moveTo(px,py):g.lineTo(px,py); first=false; }
+    let pt=-Infinity; for(const h of hist){ if(h[0]<tStart||h[3]===undefined) continue; const px=X(h[0]),py=Y(h[k]); (first||h[0]<pt)?g.moveTo(px,py):g.lineTo(px,py); first=false; pt=h[0]; }
     g.stroke();
   }
   if(!last){ g.fillStyle=css('--muted'); g.font='14px system-ui,sans-serif'; g.textAlign='center'; g.textBaseline='middle'; g.fillText('連接接收端 micro:bit 後，這裡會即時畫出 x、y、z',W/2,H/2); }
@@ -1027,8 +1125,8 @@ requestAnimationFrame(drawLive);
 window.addEventListener('resize',()=>dirty=true);
 
 /* ---------- sources ---------- */
-function begin(kind){ live.reset(); hist=[]; rows=[]; arr=[]; last=null; t0dev=null; tArrive0=null; lineBuf=''; pid=null; lastSeq=null; lost=0; got=0; dirty=true; setRunning(true); }
-$('lvRestart').onclick=()=>{ rows=[]; lost=0; got=0; $('lvRec').textContent='已清掉，重新開始錄'; };
+function begin(kind){ live.reset(); hist=[]; rows=[]; arr=[]; last=null; t0dev=null; tArrive0=null; lineBuf=''; pid=null; lastSeq=null; lost=0; got=0; psn=null; bad=0; other=0; rawLog=[]; curRun=null; lastMark=null; dirty=true; setRunning(true); }
+$('lvRestart').onclick=()=>{ rows=[]; lost=0; got=0; bad=0; other=0; $('lvRec').textContent='已清掉，重新開始錄'; };
 async function stop(){
   const s=src; src=null; setRunning(false);
   if(s){ try{ await s.stop(); }catch(e){} }
