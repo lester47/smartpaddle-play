@@ -446,13 +446,17 @@ loops.everyInterval(50, function () {
 <section class="card">
   <h2>6. 判斷參數（可調整，改了立即重算）</h2>
   <div class="params">
-    <label>開始划槳：F 大於 (mg)<input type="number" id="pF" value="300" step="10"></label>
+    <label>判斷方式<select id="pMode"><option value="cont">連續划槳（用傾斜角切）</option><option value="force">一下一下（用力量切）</option></select></label>
+    <label>連續：傾斜門檻 θ (度)<input type="number" id="pCTh" value="10" step="1"></label>
+    <label>連續：回到水平 (度)<input type="number" id="pRe" value="3" step="1"></label>
+    <label>連續：左右之間最多空檔 (s)<input type="number" id="pGap" value="0.8" step="0.1"></label>
+    <label>一下一下：開始 F 大於 (mg)<input type="number" id="pF" value="300" step="10"></label>
     <label>最大力量至少 (mg)<input type="number" id="pPeak" value="500" step="10"></label>
     <label>最短時間 (s)<input type="number" id="pMin" value="0.3" step="0.05"></label>
     <label>最長時間 (s)<input type="number" id="pMax" value="1.5" step="0.05"></label>
-    <label>傾斜門檻 θ (度)<input type="number" id="pTh" value="20" step="1"></label>
-    <label>同一邊至少 (%)<input type="number" id="pSide" value="70" step="5"></label>
-    <label>冷卻時間 (s)<input type="number" id="pCool" value="0.4" step="0.05"></label>
+    <label>一下一下：傾斜門檻 θ (度)<input type="number" id="pTh" value="20" step="1"></label>
+    <label>一下一下：同一邊至少 (%)<input type="number" id="pSide" value="70" step="5"></label>
+    <label>一下一下：冷卻時間 (s)<input type="number" id="pCool" value="0.4" step="0.05"></label>
     <label>重力濾波時間常數 (s)<input type="number" id="pTau" value="0.3" step="0.05"></label>
     <label>力量平滑視窗 (s)<input type="number" id="pWin" value="0.2" step="0.05"></label>
     <label>取樣率（無時間欄時, Hz）<input type="number" id="pHz" value="50" step="1"></label>
@@ -465,6 +469,8 @@ loops.everyInterval(50, function () {
 <section class="card">
   <h2>判斷方法</h2>
   <p style="margin-top:0">micro:bit 正面朝上，固定在槳桿正中間，長邊沿著槳桿。</p>
+  <p><b>連續划槳（預設）</b>：左右左右連續划、中間沒有停的時候，力量 F 一直不會降下來，所以改用傾斜角切：槳桿從水平（|θ| &lt; 3°）倒向一邊、超過 ±10° 就是一下，回到水平就結束；左右兩下之間短短的水平時間平分給前後兩下，所以區間左右相連。右邊倒是右槳、左邊倒是左槳。時間 0.3–1.5 秒、最大力量 ≥ 500 mg 才算有效。同一邊連划兩下，只要中間回到水平也會算兩下。</p>
+  <p><b>一下一下（用力量切）</b>：每一下之間有停頓時用，步驟如下。</p>
   <ol style="padding-left:20px;margin:0">
     <li><b>重力（低通濾波，約 0.3 秒）</b>：把加速度平滑後得到重力方向（前後雙向濾波，角度不會落後），算出槳桿的傾斜角 θ。右端往下 θ 為正（右槳），左端往下 θ 為負（左槳）。</li>
     <li><b>動作力量 F</b>：原始加速度減掉重力後的大小，代表手在出力（再用 0.2 秒視窗做平滑，避免一下被切成兩下）。</li>
@@ -481,7 +487,7 @@ loops.everyInterval(50, function () {
 (function(){
 'use strict';
 const $ = id => document.getElementById(id);
-const DEF = {F:300,Peak:500,Min:0.3,Max:1.5,Th:20,Side:70,Cool:0.4,Tau:0.3,Win:0.2,Hz:50,Axis:'x',Flip:'0'};
+const DEF = {Mode:'cont',CTh:10,Re:3,Gap:0.8,F:300,Peak:500,Min:0.3,Max:1.5,Th:20,Side:70,Cool:0.4,Tau:0.3,Win:0.2,Hz:50,Axis:'x',Flip:'0'};
 
 let raw = null;      // {t:[],x:[],y:[],z:[], name}
 let res = null;      // analysis
@@ -574,8 +580,34 @@ function parse(text, hz){
 /* ---------- analysis ---------- */
 function getP(){
   const num = id => { const v=parseFloat($(id).value); return isFinite(v)?v:DEF[id.slice(1)]; };
-  return {F:num('pF'),Peak:num('pPeak'),Min:num('pMin'),Max:num('pMax'),Th:num('pTh'),Side:num('pSide'),
-          Cool:num('pCool'),Win:Math.max(0,num('pWin')),Tau:Math.max(0.01,num('pTau')),Hz:Math.max(1,num('pHz')),Axis:$('pAxis').value,Flip:$('pFlip').value==='1'};
+  const P={F:num('pF'),Peak:num('pPeak'),Min:num('pMin'),Max:num('pMax'),Th:num('pTh'),Side:num('pSide'),
+          Cool:num('pCool'),Win:Math.max(0,num('pWin')),Tau:Math.max(0.01,num('pTau')),Hz:Math.max(1,num('pHz')),Axis:$('pAxis').value,Flip:$('pFlip').value==='1',
+          Mode:$('pMode').value, CTh:Math.max(1,num('pCTh')), Re:Math.max(0,num('pRe')), Gap:Math.max(0,num('pGap'))};
+  if(P.Mode==='cont'){ P.ThF=P.Th; P.Th=P.CTh; P.Re=Math.min(P.Re,P.CTh); }   // tilt threshold shown on charts and gauge
+  return P;
+}
+/* ---------- continuous mode: strokes are back-to-back tilt excursions ----------
+   A stroke starts when the shaft leaves level (|θ| < Re) and tilts past ±CTh, and ends when it comes back to level.
+   Neighbouring strokes share the boundary in the middle of the short level gap, so left and right are contiguous. */
+class TiltSeg{
+  constructor(P){ this.P=P; this.ex=null; this.prev=null; this.bandT=null; this.bandI=0; }
+  push(t,th,F,i){
+    const P=this.P, a=Math.abs(th); let done=null;
+    if(a<P.Re){ if(this.ex) done=this.close(t,i); this.bandT=t; this.bandI=i; return done; }
+    const side=th>0?'R':'L';
+    if(this.ex && side!==this.ex.side && a>=P.CTh){ done=this.close(t,i); this.bandT=t; this.bandI=i; }   // crossed sides without a level sample in between
+    if(!this.ex && a>=P.CTh) this.ex={side,tStart:this.bandT??t,iStart:this.bandT===null?i:this.bandI,peakTh:0,peak:0,N:0,L:0,R:0};
+    if(this.ex){ const e=this.ex; e.peakTh=Math.max(e.peakTh,a); e.peak=Math.max(e.peak,F); e.N++; if(th<=-P.CTh) e.L++; else if(th>=P.CTh) e.R++; }
+    return done;
+  }
+  close(t,i){
+    const P=this.P, e=this.ex, pv=this.prev; this.ex=null; e.tEnd=t; e.iEnd=i;
+    if(pv && e.tStart-pv.tEnd<=P.Gap){ const mid=(pv.tEnd+e.tStart)/2; pv.t1=mid; e.t0=mid; } else e.t0=e.tStart;
+    e.t1=e.tEnd; e.dur=e.tEnd-e.t0; e.Lp=e.N?100*e.L/e.N:0; e.Rp=e.N?100*e.R/e.N:0;
+    const r=[]; if(e.peak<P.Peak) r.push('太輕'); if(e.dur<P.Min) r.push('太短'); if(e.dur>P.Max) r.push('太長');
+    e.reasons=r; e.cls=r.length?'X':e.side; this.prev=e; return e;
+  }
+  flush(t,i){ if(!this.ex) return null; const e=this.close(t,i); e.cut=true; return e; }
 }
 function analyze(d,P){
   const n=d.t.length, gx=new Float64Array(n), gy=new Float64Array(n), gz=new Float64Array(n);
@@ -605,6 +637,13 @@ function analyze(d,P){
       out[i]=Math.sqrt((sq[b+1]-sq[a])/(b-a+1));
     }
     F.set(out);
+  }
+  if(P.Mode==='cont'){
+    const seg=new TiltSeg(P), strokes=[];
+    for(let i=0;i<n;i++){ const e=seg.push(d.t[i],th[i],F[i],i); if(e) strokes.push(e); }
+    const e=seg.flush(d.t[n-1],n-1); if(e) strokes.push(e);
+    for(const s of strokes){ let k=s.iStart; while(k<n-1 && d.t[k]<s.t0) k++; s.i0=k; let j=s.iEnd; while(j<n-1 && d.t[j]<s.t1) j++; s.i1=j; }
+    return {th,F,strokes,P};
   }
   const strokes=[];
   let state='idle', s=null, coolUntil=-1;
@@ -899,7 +938,7 @@ $('export').onclick=()=>{
 };
 let rz; window.addEventListener('resize',()=>{ clearTimeout(rz); rz=setTimeout(draw,100); });
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',draw);
-window.__sensor={parse,analyze,getP,makeDemo,load,render,draw,mlLab,get res(){return res;},get raw(){return raw;}};
+window.__sensor={TiltSeg,parse,analyze,getP,makeDemo,load,render,draw,mlLab,get res(){return res;},get raw(){return raw;}};
 draw();
 })();
 </script>
@@ -918,12 +957,12 @@ function judge(s,P){
 }
 class Live{
   constructor(){ this.reset(); }
-  reset(){ this.g=null; this.lt=null; this.win=[]; this.sum=0; this.state='idle'; this.s=null; this.cool=-1; this.strokes=[]; this.pend=[]; }
+  reset(){ this.g=null; this.lt=null; this.win=[]; this.sum=0; this.state='idle'; this.s=null; this.cool=-1; this.strokes=[]; this.pend=[]; this.seg=null; }
   push(t,x,y,z,P){
     if(this.lt!==null && (t<=this.lt || t-this.lt>2)){ // time went backwards / long gap → restart filters
-      this.g=null; this.win=[]; this.sum=0; if(this.state!=='idle'){ this.state='idle'; this.s=null; } this.pend=[];
+      this.g=null; this.win=[]; this.sum=0; if(this.state!=='idle'){ this.state='idle'; this.s=null; } this.pend=[]; this.seg=null;
     }
-    if(!this.g) this.g=[x,y,z];
+    if(!this.g){ this.g=[x,y,z]; this.tg=t; }
     else { const dt=t-this.lt, a=dt/(P.Tau+dt); this.g[0]+=a*(x-this.g[0]); this.g[1]+=a*(y-this.g[1]); this.g[2]+=a*(z-this.g[2]); }
     this.lt=t;
     const [gx,gy,gz]=this.g, along=P.Axis==='x'?gx:gy, other=P.Axis==='x'?gy:gx;
@@ -936,6 +975,14 @@ class Live{
     // so the side of a stroke is counted from the tilt over [t0+D, t1+D] and judged D seconds after the stroke ends.
     const D=Math.max(0,P.Tau-P.Win/2);
     let ev=null;
+    if(P.Mode==='cont'){
+      if(!this.seg || this.seg.P.Mode!=='cont') this.seg=new S.TiltSeg(P); else this.seg.P=P;
+      this.state= this.seg.ex? 'stroke' : 'idle';
+      if(t-this.tg>=P.Tau){ ev=this.seg.push(t,th,F,0); if(ev) this.strokes.push(ev); }   // let the tilt filter settle first
+      this.state= this.seg.ex? 'stroke' : 'idle'; this.s=this.seg.ex? {t0:this.seg.ex.tStart} : null;
+      return {t,th,F,ev};
+    }
+    this.seg=null;
     if(this.state==='cool' && t>=this.cool) this.state='idle';
     if(this.state==='idle' && F>P.F){ this.state='stroke'; this.s={t0:t,peak:0,L:0,R:0,N:0,D}; this.pend.push(this.s); }
     if(this.state==='stroke'){
