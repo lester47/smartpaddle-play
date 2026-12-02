@@ -113,6 +113,7 @@ td select{font:inherit;font-size:13px;padding:2px 4px;border:1px solid var(--lin
     <span id="lvStatus" class="hint">尚未連接</span>
   </div>
   <p class="hint" id="lvSupport" style="margin:6px 0 0"></p>
+  <p class="hint" style="margin:4px 0 0"><b>測試 CreateAI 模型</b>：槳燒 CreateAI 做好的 P1 程式、接收端燒「接收端」程式（無線電群組 88），接收端插電腦後按「連接 USB」。模型每判斷一下左槳或右槳，這裡就會大字顯示並計數，槳頻也會算出來（這時下面的圖不會動，因為槳只送左右結果、不送三軸資料）。</p>
   <p class="hint warn" id="lvBad" style="margin:4px 0 0"></p>
   <div class="livegrid">
     <div class="flash" id="lvFlash"><div class="big" id="lvFlashBig">準備好了</div><div class="small" id="lvFlashSmall">開始划槳後，每一下會在這裡顯示結果</div></div>
@@ -1006,6 +1007,7 @@ let rows=[];            // recorded [tSec,x,y,z]
 let hist=[];            // [t,th,F] for chart
 let arr=[], last=null, t0dev=null, tArrive0=null, lineBuf='', rxCount=0, rxSince=performance.now(), dirty=true;
 let counts={L:0,R:0,X:0};
+let mlSeen={}, modelStrokes=[];   // CreateAI receiver lines
 let pid=null, lastSeq=null, lost=0, got=0;   // method D (radio): paddle id, sequence numbers
 let psn=null, bad=0, other=0, rawLog=[], curRun=null, lastMark=null, radioMode=false, seqBase=0, seqWrap=0;      // paddle serial lock, bad lines, lines from another paddle, recent raw lines
 
@@ -1020,6 +1022,14 @@ function feedText(chunk){
 function feedLine(line){
   rawLog.push(line); if(rawLog.length>12) rawLog.shift();
   // method D receiver: P<id>,<seq>,<paddle ms>,x,y,z[,<paddle serial>,<check>]
+  // CreateAI paddle + receiver (radio group 88): the model on the paddle decides, the receiver prints P1,L,seq / P1,R,seq
+  const ml=line.trim().match(/^P(\d+),([LR]),(\d+)$/);
+  if(ml){ const id=+ml[1], side=ml[2], seq=+ml[3], want=$('lvPid').value;
+    if(want!=='auto' && id!==+want) return;
+    if(mlSeen[id]===seq) return; mlSeen[id]=seq;
+    const now=performance.now()/1000; const st={cls:side,t0:now,t1:now,dur:0,peak:0,reasons:[],model:true,id};
+    modelStrokes.push(st); while(modelStrokes.length && now-modelStrokes[0].t0>20) modelStrokes.shift();
+    onStroke(st); status('收到 CreateAI 模型判斷（接收端 P'+id+'）'); return; }
   const mk=line.trim().match(/^PC(\d+),(\d+)$/);
   if(mk){ const id=+mk[1], n=+mk[2], want=$('lvPid').value;
     if((want==='auto' && (pid===null||id===pid)) || id===+want){ if(pid===null && want==='auto') pid=id; onMark(n); }
@@ -1090,14 +1100,15 @@ function onStroke(s){
   counts[s.cls]++;
   const f=$('lvFlash'); f.className='flash '+s.cls; void f.offsetWidth; f.classList.add('pop');
   $('lvFlashBig').textContent= s.cls==='L'?'左槳 ✓':s.cls==='R'?'右槳 ✓':'無效 ✕';
-  $('lvFlashSmall').textContent= s.cls==='X' ? ('原因：'+s.reasons.join('、')+'　（'+s.dur.toFixed(2)+' 秒，最大 '+Math.round(s.peak)+' mg）')
+  $('lvFlashSmall').textContent= s.model ? ('CreateAI 模型判斷・P'+s.id+'・第 '+(counts.L+counts.R)+' 下') : s.cls==='X' ? ('原因：'+s.reasons.join('、')+'　（'+s.dur.toFixed(2)+' 秒，最大 '+Math.round(s.peak)+' mg）')
     : ('時間 '+s.dur.toFixed(2)+' 秒，最大力量 '+Math.round(s.peak)+' mg，同側 '+Math.round(Math.max(s.Lp,s.Rp))+'%');
   updCounts();
 }
 function updCounts(){
   $('lvL').textContent=counts.L; $('lvR').textContent=counts.R; $('lvX').textContent=counts.X;
   const tot=counts.L+counts.R+counts.X; $('lvRate').textContent=tot?Math.round(100*(counts.L+counts.R)/tot)+'%':'–';
-  const now=last?last.t:0, rec=live.strokes.filter(s=>s.cls!=='X' && now-s.t0<=20);
+  const nowM=performance.now()/1000, mrec=modelStrokes.filter(s=>nowM-s.t0<=20);
+  const now=last?last.t:0, rec= mrec.length? mrec : live.strokes.filter(s=>s.cls!=='X' && now-s.t0<=20);
   $('lvSpm').textContent= rec.length>=2 ? Math.round((rec.length-1)/(rec[rec.length-1].t0-rec[0].t0)*60) : '–';
 }
 
