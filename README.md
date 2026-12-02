@@ -13,7 +13,7 @@
 
 **線上試玩：** https://lester47.github.io/smartpaddle-play/
 
-**划槳感測分析（micro:bit 三軸加速度）：** https://lester47.github.io/smartpaddle-play/sensor/ — 上傳資料、畫圖、判斷每一下是有效左槳／有效右槳／無效。
+**划槳感測分析（micro:bit 三軸加速度）：** https://lester47.github.io/smartpaddle-play/sensor/ — micro:bit 用 USB 或藍牙連續傳資料即時判斷，或上傳檔案分析；每一下判斷為有效左槳／有效右槳／無效。
 
 ## 場景
 
