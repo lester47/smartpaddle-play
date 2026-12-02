@@ -43,7 +43,7 @@ help.innerHTML=`<b>用真的槳划左邊的船（P1）</b>
 <ol>
 <li>槳上的 micro:bit 燒「方法 D 槳端」，插電腦的 micro:bit 燒「方法 D 接收端」（程式在 <a href="sensor/#code" target="_blank" rel="noopener">感測分析頁</a>）。</li>
 <li>接收端插 USB，按「🛶 連接 USB 槳」，選 micro:bit 的序列埠。（MakeCode 網頁或感測頁如果正連著它，要先關掉。）</li>
-<li>按槳上的 <b>A</b>：倒數 3、2、1 後開始傳，遊戲也會自動開始。</li>
+<li>按槳上的 <b>A</b>：倒數 3、2、1 後開始傳，遊戲也會自動開始。比賽結束後，槳按 A 停止、再按一次 A 倒數，就會再玩一次。</li>
 <li>槳往左邊壓下去划＝左槳（A），往右邊划＝右槳（D）。左右交替船才會直直往前。</li>
 <li>划完按槳上的 <b>A</b> 停止傳送。</li>
 </ol>
@@ -73,10 +73,11 @@ setInterval(()=>{ const p=stream.p[1]; if(p){ state.hz=Math.round((p.got-(p._g||
 setInterval(render,100);
 
 /* ---------- stream ---------- */
-// Lester's habit: blade enters the water on the left = left stroke → Flip on by default (same as the sensor page default)
-let swapped=false; try{ swapped=localStorage.getItem('smartpaddle.paddleSwap')==='1'; }catch(e){}
-if(qs.get('flip')==='0') swapped=true;
-const P={Flip:!swapped};
+// Default mapping tested by Lester on the real paddle 2026-12-02 (Flip off = left blade in water → 左槳).
+// New storage key so an old swap from the first release does not invert the new default.
+let swapped=false; try{ swapped=localStorage.getItem('smartpaddle.paddleSwap2')==='1'; }catch(e){}
+if(qs.get('flip')==='1') swapped=true;
+const P={Flip:swapped};
 const stream=new C.Stream({P,
   onStroke(ev){
     const k=KEYS[ev.id]; if(!k) return;
@@ -86,13 +87,13 @@ const stream=new C.Stream({P,
   onMark(m){
     if(m.id!==1) return;
     if(m.n>=1&&m.n<=9) showBig(String(m.n),900);
-    else if(m.n===0){ showBig('開始划！',900); if(phase()==='IDLE') press('Space',' '); }
+    else if(m.n===0){ showBig('開始划！',900); const ph=phase(); if(ph==='IDLE'||ph==='FINISHED'){ const d=window.__dual; if(d&&!d.menuOpen) d.playStartPause(); } }
     else if(m.n===255) showBig('槳已停止',1200);
   }});
 function swapLabel(){ const e=document.getElementById('spPadSwapSt'); if(e) e.textContent=swapped?'（目前：已對調）':'（目前：預設）'; }
 help.addEventListener('click',e=>{ if(e.target.id!=='spPadSwap') return; e.target.blur(); swapped=!swapped;
-  try{ localStorage.setItem('smartpaddle.paddleSwap',swapped?'1':'0'); }catch(_){}
-  for(const id in stream.p) stream.p[id].det.P.Flip=!swapped; swapLabel(); });
+  try{ localStorage.setItem('smartpaddle.paddleSwap2',swapped?'1':'0'); }catch(_){}
+  for(const id in stream.p) stream.p[id].det.P.Flip=swapped; swapLabel(); });
 setTimeout(swapLabel,0);
 state.feed=t=>stream.feed(t);      // for tests: window.__spPaddle.feed("P1,...\n")
 state.stream=stream;

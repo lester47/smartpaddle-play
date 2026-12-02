@@ -462,7 +462,7 @@ loops.everyInterval(50, function () {
     <label>力量平滑視窗 (s)<input type="number" id="pWin" value="0.2" step="0.05"></label>
     <label>取樣率（無時間欄時, Hz）<input type="number" id="pHz" value="50" step="1"></label>
     <label>左右傾斜看哪一軸<select id="pAxis"><option value="x">x（長邊沿槳桿）</option><option value="y">y（短邊沿槳桿）</option></select></label>
-    <label>左右對應<select id="pFlip"><option value="1">左邊入水＝左槳（預設）</option><option value="0">反過來</option></select></label>
+    <label>左右對應<select id="pFlip"><option value="0">左邊入水＝左槳（預設）</option><option value="1">反過來</option></select></label>
     <label><span></span><button id="reset">恢復預設值</button></label>
   </div>
 </section>
@@ -473,7 +473,7 @@ loops.everyInterval(50, function () {
   <p><b>連續划槳（預設）</b>：左右左右連續划、中間沒有停的時候，力量 F 一直不會降下來，所以改用傾斜角切：槳桿從水平（|θ| &lt; 3°）倒向一邊、超過 ±10° 就是一下，回到水平就結束；左右兩下之間短短的水平時間平分給前後兩下，所以區間左右相連。右邊倒是右槳、左邊倒是左槳。時間 0.3–1.5 秒、最大力量 ≥ 500 mg 才算有效。同一邊連划兩下，只要中間回到水平也會算兩下。</p>
   <p><b>一下一下（用力量切）</b>：每一下之間有停頓時用，步驟如下。</p>
   <ol style="padding-left:20px;margin:0">
-    <li><b>重力（低通濾波，約 0.3 秒）</b>：把加速度平滑後得到重力方向（前後雙向濾波，角度不會落後），算出槳桿的傾斜角 θ。預設「左右對應＝左邊入水＝左槳」：micro:bit 正面朝上、x 軸沿槳桿時，左邊槳葉往下入水 θ 為負＝左槳，右邊入水 θ 為正＝右槳（如果判斷剛好相反，把「左右對應」改成「反過來」）。</li>
+    <li><b>重力（低通濾波，約 0.3 秒）</b>：把加速度平滑後得到重力方向（前後雙向濾波，角度不會落後），算出槳桿的傾斜角 θ。θ 為正判成右槳、為負判成左槳。預設的「左右對應」已用真槳測過：左邊入水＝左槳、右邊入水＝右槳；如果判斷剛好相反（例如 micro:bit 裝的方向不同），改成「反過來」。</li>
     <li><b>動作力量 F</b>：原始加速度減掉重力後的大小，代表手在出力（再用 0.2 秒視窗做平滑，避免一下被切成兩下）。</li>
     <li><b>找出每一下</b>：F 超過開始門檻（預設 300 mg）時開始記錄，記下時間長、最大力量，以及 θ &lt; −20°（左）或 θ &gt; +20°（右）的比例；F 掉回門檻以下時判斷。</li>
     <li><b>判斷</b>：時間 0.3–1.5 秒、最大力量 ≥ 500 mg、同一邊 ≥ 70% → 有效左槳或有效右槳。否則無效，原因：<b>太輕</b>、<b>太短</b>、<b>太長</b>、<b>沒有傾斜</b>（槳桿沒有往一邊倒）、<b>左右混亂</b>（一下裡左右都有）。</li>
@@ -488,7 +488,7 @@ loops.everyInterval(50, function () {
 (function(){
 'use strict';
 const $ = id => document.getElementById(id);
-const DEF = {Mode:'cont',CTh:10,Re:3,Gap:0.8,F:300,Peak:500,Min:0.3,Max:1.5,Th:20,Side:70,Cool:0.4,Tau:0.3,Win:0.2,Hz:50,Axis:'x',Flip:'1'};
+const DEF = {Mode:'cont',CTh:10,Re:3,Gap:0.8,F:300,Peak:500,Min:0.3,Max:1.5,Th:20,Side:70,Cool:0.4,Tau:0.3,Win:0.2,Hz:50,Axis:'x',Flip:'0'};
 
 let raw = null;      // {t:[],x:[],y:[],z:[], name}
 let res = null;      // analysis
