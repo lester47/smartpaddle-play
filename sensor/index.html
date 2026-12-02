@@ -224,14 +224,14 @@ loops.everyInterval(20, function () {
 })</pre>
     <div class="row" style="margin-top:8px"><b>D-2 接收端（插電腦）</b><button class="copy" data-for="codeD2">複製</button></div>
 <pre id="codeD2">// 接收端：插在電腦 USB，把收到的資料一行一行送到網頁
-// 資料：P槳號,編號,槳的時間ms,x,y,z,槳序號,第幾次,檢查碼（x,y,z 單位 mg）
+// 資料：P槳號,編號,x,y,z,第幾次,檢查碼（x,y,z 單位 mg；編號每 20 毫秒加 1）
 // 倒數：PC槳號,數字（3、2、1、0＝開始、255＝停止）
 // 收到時先放進佇列，只由一個迴圈寫序列埠，避免兩行交錯寫壞
 let queue: Buffer[] = []
 let count = 0
 radio.setGroup(89)
 serial.setBaudRate(BaudRate.BaudRate115200)
-serial.setTxBufferSize(128)
+serial.setTxBufferSize(254)
 basic.showIcon(IconNames.SmallDiamond)
 radio.onReceivedBuffer(function (buf) {
     if (queue.length &lt; 100) {
@@ -243,17 +243,15 @@ basic.forever(function () {
         let b = queue.shift()
         let id = b.getNumber(NumberFormat.UInt8LE, 0)
         if (b.length == 3 &amp;&amp; b.getNumber(NumberFormat.UInt8LE, 1) == 200) {
-            serial.writeString("PC" + id + "," + b.getNumber(NumberFormat.UInt8LE, 2) + "\r\n")
+            serial.writeString("PC" + id + "," + b.getNumber(NumberFormat.UInt8LE, 2) + "\n")
         } else if (b.length &gt;= 16) {
             let seq = b.getNumber(NumberFormat.UInt16LE, 1)
-            let ms = b.getNumber(NumberFormat.UInt32LE, 3)
             let x = b.getNumber(NumberFormat.Int16LE, 7)
             let y = b.getNumber(NumberFormat.Int16LE, 9)
             let z = b.getNumber(NumberFormat.Int16LE, 11)
-            let sn = b.getNumber(NumberFormat.UInt16LE, 13)
             let run = b.getNumber(NumberFormat.UInt8LE, 15)
-            let chk = (id + seq + ms % 100000 + x + y + z + sn + run + 300000) % 997
-            serial.writeString("P" + id + "," + seq + "," + ms + "," + x + "," + y + "," + z + "," + sn + "," + run + "," + chk + "\r\n")
+            let chk = (id + seq + x + y + z + run + 300000) % 97
+            serial.writeString("P" + id + "," + seq + "," + x + "," + y + "," + z + "," + run + "," + chk + "\n")
             count += 1
             if (count % 25 == 0) {
                 led.toggle(2, 2)
@@ -262,7 +260,7 @@ basic.forever(function () {
     }
     basic.pause(2)
 })</pre>
-    <p class="hint"><b>使用方式</b>：接收端插電腦、網頁按「連接 USB」→ 按槳上的 <b>A</b>，槳和網頁一起倒數 3、2、1 → 開始划槳，網頁會自動從頭錄 → 划完再按一次 <b>A</b> 停止 → 按「下載錄到的資料 CSV」。接收端送到網頁的每一行：<code>P1,編號,槳的時間ms,x,y,z,槳序號,第幾次,檢查碼</code>。檢查碼不對的行（傳輸中壞掉）會丟掉，不會畫進圖裡；兩片槳都設成同一個號碼時，網頁只收第一片並提醒你。時間用槳自己的時鐘，所以無線電稍微延遲也不會影響圖。加速度計用預設的 ±2g，和 CreateAI 一樣。</p>
+    <p class="hint"><b>使用方式</b>：接收端插電腦、網頁按「連接 USB」→ 按槳上的 <b>A</b>，槳和網頁一起倒數 3、2、1 → 開始划槳，網頁會自動從頭錄 → 划完再按一次 <b>A</b> 停止 → 按「下載錄到的資料 CSV」。接收端送到網頁的每一行：<code>P1,編號,x,y,z,第幾次,檢查碼</code>，編號每 20 毫秒加 1，網頁用編號算時間。檢查碼不對的行（傳輸中壞掉）會丟掉，不會畫進圖裡。時間用槳自己的時鐘，所以無線電稍微延遲也不會影響圖。加速度計用預設的 ±2g，和 CreateAI 一樣。</p>
   </div>
   <div class="prog">
     <div class="row"><b>方法 A：存在 micro:bit 裡（資料記錄器）</b><button class="copy" data-for="codeA">複製</button></div>
@@ -962,7 +960,7 @@ let hist=[];            // [t,th,F] for chart
 let arr=[], last=null, t0dev=null, tArrive0=null, lineBuf='', rxCount=0, rxSince=performance.now(), dirty=true;
 let counts={L:0,R:0,X:0};
 let pid=null, lastSeq=null, lost=0, got=0;   // method D (radio): paddle id, sequence numbers
-let psn=null, bad=0, other=0, rawLog=[], curRun=null, lastMark=null;      // paddle serial lock, bad lines, lines from another paddle, recent raw lines
+let psn=null, bad=0, other=0, rawLog=[], curRun=null, lastMark=null, radioMode=false, seqBase=0, seqWrap=0;      // paddle serial lock, bad lines, lines from another paddle, recent raw lines
 
 function status(txt){ $('lvStatus').textContent=txt; }
 function setRunning(on){ $('lvStop').disabled=!on; ['lvSerial','lvBle','lvSim'].forEach(id=>$(id).disabled=on); }
@@ -980,29 +978,29 @@ function feedLine(line){
     if((want==='auto' && (pid===null||id===pid)) || id===+want){ if(pid===null && want==='auto') pid=id; onMark(n); }
     return; }
   if(/^\s*P\d/.test(line)){
-    const m=line.trim().match(/^P(\d+),(\d+),(\d+),(-?\d+),(-?\d+),(-?\d+)(?:,(\d+),(\d+),(\d+))?$/);
-    if(!m){ bad++; return; }
-    const id=+m[1], seq=+m[2], ms=+m[3], x=+m[4], y=+m[5], z=+m[6], want=$('lvPid').value;
-    let run=null;
-    if(m[9]!==undefined){
-      const sn=+m[7]; run=+m[8];
-      if(((id+seq+ms%100000+x+y+z+sn+run+300000)%997)!==+m[9]){ bad++; return; }
-      if(want==='auto'||id===+want){ if(psn===null) psn=sn; else if(sn!==psn){ other++; return; } }
-    }
+    radioMode=true;
+    const L=line.trim(); let m, id, seq, x, y, z, run=null;
+    if((m=L.match(/^P(\d+),(\d+),(-?\d+),(-?\d+),(-?\d+),(\d+),(\d+)$/))){          // receiver v3: P id,seq,x,y,z,take,chk
+      [id,seq,x,y,z,run]=m.slice(1,7).map(Number);
+      if((id+seq+x+y+z+run+300000)%97!==+m[7]){ bad++; return; }
+    } else if((m=L.match(/^P(\d+),(\d+),(\d+),(-?\d+),(-?\d+),(-?\d+),(\d+),(\d+),(\d+)$/))){   // receiver v2 (with paddle ms)
+      const ms=+m[3], sn=+m[7]; id=+m[1]; seq=+m[2]; x=+m[4]; y=+m[5]; z=+m[6]; run=+m[8];
+      if((id+seq+ms%100000+x+y+z+sn+run+300000)%997!==+m[9]){ bad++; return; }
+    } else { bad++; return; }
+    const want=$('lvPid').value;
     if(seq>65535||Math.max(Math.abs(x),Math.abs(y),Math.abs(z))>8000){ bad++; return; }
     if(want==='auto'){ if(pid===null) pid=id; if(id!==pid){ other++; return; } } else if(id!==+want) return;
-    if(run!==null){
-      if(curRun==='pending') curRun=run;
-      else if(curRun!==null && run!==curRun){ newTake(); curRun=run; }   // paddle restarted (missed the countdown)
-      else if(curRun===null) curRun=run;
-    }
-    if(lastSeq!==null){ const gap=(seq-lastSeq+65536)%65536; if(gap===0) return; if(gap>1 && gap<500) lost+=gap-1; }
+    if(curRun==='pending') curRun=run;
+    else if(curRun!==null && run!==curRun){ newTake(); curRun=run; }   // paddle restarted (missed the countdown)
+    else if(curRun===null) curRun=run;
+    // time from the sequence number: the paddle sends one sample every 20 ms
+    if(lastSeq===null){ seqBase=seq; seqWrap=0; }
+    else { const gap=(seq-lastSeq+65536)%65536; if(gap===0||gap>=32768) return; if(gap>1) lost+=gap-1; if(seq<lastSeq) seqWrap++; }
     lastSeq=seq; got++;
-    let t=ms/1000-(t0dev??0);
-    if(t0dev===null || (last && (t<last.t-0.5 || t>last.t+5))){ t0dev=ms/1000-(last?last.t+0.02:0); t=ms/1000-t0dev; }  // first packet, paddle restarted or long gap
-    if(last && t<=last.t) return;   // never let time go backwards
+    const t=(seqWrap*65536+seq-seqBase)*0.02;
     sample(t,x,y,z,seq,id); return;
   }
+  if(radioMode){ bad++; return; }   // once the radio receiver is talking, anything else is a broken line
   const nums=(line.match(/-?\d+(?:\.\d+)?/g)||[]).map(Number);
   const hasTag=/^[A-Za-z]/.test(line.trim());
   let t,x,y,z;
@@ -1014,6 +1012,7 @@ function feedLine(line){
     t= last ? last.t+dt : 0; }
   else return;
   if(Math.max(Math.abs(x),Math.abs(y),Math.abs(z))<20 && !/\d{3}/.test(line)){ x*=1000;y*=1000;z*=1000; }
+  if(Math.max(Math.abs(x),Math.abs(y),Math.abs(z))>20000) return;
   sample(t,x,y,z);
 }
 /* paddle countdown (method D): 3,2,1 → 0 = start (new recording), 255 = stopped */
@@ -1061,7 +1060,7 @@ function drawLive(){
   requestAnimationFrame(drawLive);
   const nowMs=performance.now();
   if(nowMs-rxSince>1000){ $('lvLost').textContent= lastSeq===null?'–': lost+'（'+(100*lost/Math.max(1,lost+got)).toFixed(1)+'%）';
-    $('lvBad').textContent= (bad||other)? ('傳輸壞掉丟掉 '+bad+' 行'+(other?'；另一片同號的槳 '+other+' 行（已忽略，請把第二支槳的 PADDLE_ID 改成 2）':'')) : '';
+    $('lvBad').textContent= (bad||other)? ('傳輸壞掉丟掉 '+bad+' 行'+(other?'；另一支槳的資料 '+other+' 行（已忽略）':'')) : '';
     if($('lvRaw').open) $('lvRawTxt').textContent=rawLog.join('\n')||'（還沒收到）'; const hz=rxCount/((nowMs-rxSince)/1000); $('lvHz').textContent= src? Math.round(hz)+' 筆/秒':'–'; rxCount=0; rxSince=nowMs; $('lvRec').textContent= rows.length? ('已錄 '+rows.length+' 筆、'+(rows[rows.length-1][0]-rows[0][0]).toFixed(1)+' 秒'):''; }
   if(!dirty) return; dirty=false;
   const P=S.getP();
@@ -1125,7 +1124,7 @@ requestAnimationFrame(drawLive);
 window.addEventListener('resize',()=>dirty=true);
 
 /* ---------- sources ---------- */
-function begin(kind){ live.reset(); hist=[]; rows=[]; arr=[]; last=null; t0dev=null; tArrive0=null; lineBuf=''; pid=null; lastSeq=null; lost=0; got=0; psn=null; bad=0; other=0; rawLog=[]; curRun=null; lastMark=null; dirty=true; setRunning(true); }
+function begin(kind){ live.reset(); hist=[]; rows=[]; arr=[]; last=null; t0dev=null; tArrive0=null; lineBuf=''; pid=null; lastSeq=null; lost=0; got=0; psn=null; bad=0; other=0; rawLog=[]; curRun=null; lastMark=null; radioMode=false; dirty=true; setRunning(true); }
 $('lvRestart').onclick=()=>{ rows=[]; lost=0; got=0; bad=0; other=0; $('lvRec').textContent='已清掉，重新開始錄'; };
 async function stop(){
   const s=src; src=null; setRunning(false);
