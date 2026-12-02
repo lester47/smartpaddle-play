@@ -1,0 +1,630 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>划槳感測分析</title>
+<style>
+:root{
+  --bg:#f5f7fa; --card:#ffffff; --ink:#1b2430; --muted:#5c6b7a; --line:#dde3ea; --grid:#eef1f5;
+  --accent:#0b6bcb; --x:#d9480f; --y:#2b8a3e; --z:#1c7ed6; --theta:#7048e8; --force:#c2255c;
+  --left:#1971c2; --right:#e8590c; --bad:#868e96; --leftbg:rgba(25,113,194,.14); --rightbg:rgba(232,89,12,.14); --badbg:rgba(134,142,150,.20);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#11161c; --card:#1a2129; --ink:#e6edf3; --muted:#9aa7b4; --line:#2c3642; --grid:#222b35;
+    --accent:#4dabf7; --x:#ff8a4c; --y:#69db7c; --z:#74c0fc; --theta:#b197fc; --force:#f783ac;
+    --left:#4dabf7; --right:#ffa94d; --bad:#adb5bd; --leftbg:rgba(77,171,247,.18); --rightbg:rgba(255,169,77,.18); --badbg:rgba(173,181,189,.18);
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#11161c; --card:#1a2129; --ink:#e6edf3; --muted:#9aa7b4; --line:#2c3642; --grid:#222b35;
+  --accent:#4dabf7; --x:#ff8a4c; --y:#69db7c; --z:#74c0fc; --theta:#b197fc; --force:#f783ac;
+  --left:#4dabf7; --right:#ffa94d; --bad:#adb5bd; --leftbg:rgba(77,171,247,.18); --rightbg:rgba(255,169,77,.18); --badbg:rgba(173,181,189,.18);
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,-apple-system,"Segoe UI","Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
+header{padding:18px 16px 6px;max-width:1200px;margin:0 auto}
+h1{font-size:22px;margin:0 0 4px}
+header p{margin:0;color:var(--muted)}
+main{max-width:1200px;margin:0 auto;padding:8px 16px 40px;display:grid;gap:14px}
+.card{min-width:0;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.card h2{font-size:16px;margin:0 0 10px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+button,.btn{font:inherit;white-space:nowrap;display:inline-block;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:7px 14px;cursor:pointer}
+button.primary,.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button:hover,.btn:hover{filter:brightness(1.06)}
+#drop{border:2px dashed var(--line);border-radius:10px;padding:18px;text-align:center;color:var(--muted)}
+#drop.over{border-color:var(--accent);color:var(--accent)}
+#fileinfo{color:var(--muted);font-size:14px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px}
+.stat{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.stat .k{font-size:13px;color:var(--muted)}
+.stat .v{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
+.stat.l .v{color:var(--left)} .stat.r .v{color:var(--right)} .stat.b .v{color:var(--bad)}
+.chartwrap{position:relative}
+canvas{display:block;width:100%;touch-action:none}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:13px;color:var(--muted);margin:4px 0 8px}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px}
+.legend b{display:inline-block;width:14px;height:10px;border-radius:2px;vertical-align:middle;margin-right:5px}
+#tip{position:absolute;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:12px;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.15);display:none;z-index:2;font-variant-numeric:tabular-nums}
+.hint{font-size:13px;color:var(--muted)}
+.params{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px 16px}
+.params label{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px}
+.params input[type=number],.params select{width:92px;font:inherit;padding:4px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:right}
+th:nth-child(2),td:nth-child(2),th:last-child,td:last-child{text-align:left}
+tbody tr{cursor:pointer}
+tbody tr:hover{background:var(--grid)}
+tbody tr.sel{outline:2px solid var(--accent);outline-offset:-2px}
+.tag{display:inline-block;padding:1px 8px;border-radius:99px;font-size:13px;font-weight:600}
+.tag.L{background:var(--leftbg);color:var(--left)} .tag.R{background:var(--rightbg);color:var(--right)} .tag.X{background:var(--badbg);color:var(--bad)}
+.tablewrap{overflow-x:auto;max-height:420px;overflow-y:auto}
+details summary{cursor:pointer;font-weight:600}
+pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;overflow-x:auto;font-size:13px;line-height:1.45}
+.empty{color:var(--muted);text-align:center;padding:24px}
+.warn{color:var(--right)}
+</style>
+</head>
+<body>
+<header>
+  <h1>划槳感測分析 · micro:bit 三軸加速度</h1>
+  <p>上傳 micro:bit 記錄的加速度資料，畫出波形，並判斷每一下是「有效左槳」、「有效右槳」還是「無效」。</p>
+</header>
+<main>
+
+<section class="card">
+  <h2>1. 載入資料</h2>
+  <div id="drop">把 CSV / TXT 檔拖到這裡，或
+    <label class="btn primary" style="margin-left:6px">選擇檔案<input id="file" type="file" accept=".csv,.txt,.log,.tsv,text/*" hidden></label>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <button id="demo">載入範例資料</button>
+    <button id="dlsample">下載範例 CSV</button>
+    <button id="pastebtn">貼上文字資料</button>
+    <span id="fileinfo"></span>
+  </div>
+  <div id="pastebox" style="display:none;margin-top:10px">
+    <textarea id="pastearea" rows="6" style="width:100%;font:13px monospace;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:8px" placeholder="例如：&#10;Time (seconds),x,y,z&#10;0.00,12,-40,-1020&#10;…&#10;或 P1,12,-40,-1020"></textarea>
+    <button id="pastego" class="primary" style="margin-top:6px">分析貼上的資料</button>
+  </div>
+  <p class="hint" style="margin-bottom:0">支援格式：MakeCode 資料記錄器匯出的 CSV（<code>Time (seconds),x,y,z</code> 或毫秒）、序列埠的 <code>P1,ax,ay,az</code> 或 <code>時間,ax,ay,az</code>、以及 <code>x:12</code> 這種一行一值。單位 mg（若看起來是 g 會自動換成 mg）。沒有時間欄時用下方「取樣率」。</p>
+</section>
+
+<section class="card">
+  <h2>2. 判斷結果</h2>
+  <div class="stats">
+    <div class="stat"><div class="k">偵測到的划槳</div><div class="v" id="sTotal">–</div></div>
+    <div class="stat l"><div class="k">有效左槳</div><div class="v" id="sL">–</div></div>
+    <div class="stat r"><div class="k">有效右槳</div><div class="v" id="sR">–</div></div>
+    <div class="stat b"><div class="k">無效</div><div class="v" id="sX">–</div></div>
+    <div class="stat"><div class="k">有效率</div><div class="v" id="sRate">–</div></div>
+    <div class="stat"><div class="k">槳頻（有效，下/分）</div><div class="v" id="sSpm">–</div></div>
+  </div>
+  <p class="hint" id="reasonSummary" style="margin:8px 0 0"></p>
+</section>
+
+<section class="card">
+  <h2>3. 圖表</h2>
+  <div class="row" style="margin-bottom:6px">
+    <button id="zin">放大</button><button id="zout">縮小</button><button id="zall">顯示全部</button>
+    <span class="hint">滑鼠滾輪縮放、拖曳平移；手機可用按鈕。點表格中的一列會跳到那一下。</span>
+  </div>
+  <div class="chartwrap" id="wrap">
+    <div class="legend"><span><i style="background:var(--x)"></i>x</span><span><i style="background:var(--y)"></i>y</span><span><i style="background:var(--z)"></i>z</span><span>（原始加速度，mg）</span></div>
+    <canvas id="c1" height="220"></canvas>
+    <div class="legend" style="margin-top:10px"><span><i style="background:var(--theta)"></i>傾斜角 θ（度，右軸）</span><span><i style="background:var(--force)"></i>動作力量 F（mg，左軸）</span><span><b style="background:var(--leftbg);border:1px solid var(--left)"></b>有效左</span><span><b style="background:var(--rightbg);border:1px solid var(--right)"></b>有效右</span><span><b style="background:var(--badbg);border:1px solid var(--bad)"></b>無效</span></div>
+    <canvas id="c2" height="260"></canvas>
+    <div id="tip"></div>
+  </div>
+</section>
+
+<section class="card">
+  <h2>4. 每一下的明細</h2>
+  <div class="tablewrap">
+    <table>
+      <thead><tr><th>#</th><th>結果</th><th>開始 (s)</th><th>時間長 (s)</th><th>最大力量 (mg)</th><th>左傾 %</th><th>右傾 %</th><th>原因</th></tr></thead>
+      <tbody id="tbody"><tr><td colspan="8" class="empty">還沒有資料。請上傳檔案或按「載入範例資料」。</td></tr></tbody>
+    </table>
+  </div>
+  <div class="row" style="margin-top:10px"><button id="export">下載判斷結果 CSV</button></div>
+</section>
+
+<section class="card">
+  <h2>5. 判斷參數（可調整，改了立即重算）</h2>
+  <div class="params">
+    <label>開始划槳：F 大於 (mg)<input type="number" id="pF" value="300" step="10"></label>
+    <label>最大力量至少 (mg)<input type="number" id="pPeak" value="500" step="10"></label>
+    <label>最短時間 (s)<input type="number" id="pMin" value="0.3" step="0.05"></label>
+    <label>最長時間 (s)<input type="number" id="pMax" value="1.5" step="0.05"></label>
+    <label>傾斜門檻 θ (度)<input type="number" id="pTh" value="20" step="1"></label>
+    <label>同一邊至少 (%)<input type="number" id="pSide" value="70" step="5"></label>
+    <label>冷卻時間 (s)<input type="number" id="pCool" value="0.4" step="0.05"></label>
+    <label>重力濾波時間常數 (s)<input type="number" id="pTau" value="0.3" step="0.05"></label>
+    <label>力量平滑視窗 (s)<input type="number" id="pWin" value="0.2" step="0.05"></label>
+    <label>取樣率（無時間欄時, Hz）<input type="number" id="pHz" value="50" step="1"></label>
+    <label>左右傾斜看哪一軸<select id="pAxis"><option value="x">x（長邊沿槳桿）</option><option value="y">y（短邊沿槳桿）</option></select></label>
+    <label>左右顛倒<select id="pFlip"><option value="0">否</option><option value="1">是</option></select></label>
+    <label><span></span><button id="reset">恢復預設值</button></label>
+  </div>
+</section>
+
+<section class="card">
+  <h2>判斷方法</h2>
+  <p style="margin-top:0">micro:bit 正面朝上，固定在槳桿正中間，長邊沿著槳桿。</p>
+  <ol style="padding-left:20px;margin:0">
+    <li><b>重力（低通濾波，約 0.3 秒）</b>：把加速度平滑後得到重力方向（前後雙向濾波，角度不會落後），算出槳桿的傾斜角 θ。右端往下 θ 為正（右槳），左端往下 θ 為負（左槳）。</li>
+    <li><b>動作力量 F</b>：原始加速度減掉重力後的大小，代表手在出力（再用 0.2 秒視窗做平滑，避免一下被切成兩下）。</li>
+    <li><b>找出每一下</b>：F 超過開始門檻（預設 300 mg）時開始記錄，記下時間長、最大力量，以及 θ &lt; −20°（左）或 θ &gt; +20°（右）的比例；F 掉回門檻以下時判斷。</li>
+    <li><b>判斷</b>：時間 0.3–1.5 秒、最大力量 ≥ 500 mg、同一邊 ≥ 70% → 有效左槳或有效右槳。否則無效，原因：<b>太輕</b>、<b>太短</b>、<b>太長</b>、<b>沒有傾斜</b>（槳桿沒有往一邊倒）、<b>左右混亂</b>（一下裡左右都有）。</li>
+    <li><b>冷卻</b>：判斷完等 0.4 秒才找下一下，避免同一下被算兩次。</li>
+  </ol>
+  <p class="hint">如果你的 micro:bit 是短邊沿槳桿，把「左右傾斜看哪一軸」改成 y；如果左右剛好相反，把「左右顛倒」改成「是」。</p>
+</section>
+
+<section class="card">
+  <details>
+    <summary>建議的 MakeCode 記錄程式（貼到 JavaScript 分頁）</summary>
+    <p><b>方法 A：存在 micro:bit 裡（資料記錄器擴充）</b>。按 A 開始／停止記錄，記完把 micro:bit 接電腦，打開 MICROBIT 磁碟裡的 <code>MY_DATA.HTM</code>，按「Download」得到 CSV，再上傳到這裡。每秒 50 筆。</p>
+<pre>// 擴充功能：搜尋「datalogger」加入
+let recording = false
+input.setAccelerometerRange(AcceleratorRange.FourG)
+datalogger.setColumnTitles("x", "y", "z")
+datalogger.includeTimestamp(FlashLogTimeStampFormat.Milliseconds)
+input.onButtonPressed(Button.A, function () {
+    recording = !recording
+    if (recording) basic.showIcon(IconNames.Yes)
+    else basic.clearScreen()
+})
+input.onButtonPressed(Button.AB, function () {
+    datalogger.deleteLog()          // 清除舊資料
+    basic.showIcon(IconNames.No)
+})
+loops.everyInterval(20, function () {
+    if (recording) {
+        datalogger.log(
+            datalogger.createCV("x", input.acceleration(Dimension.X)),
+            datalogger.createCV("y", input.acceleration(Dimension.Y)),
+            datalogger.createCV("z", input.acceleration(Dimension.Z))
+        )
+    }
+})</pre>
+    <p><b>方法 B：USB 序列埠即時傳</b>（MakeCode「顯示資料裝置」可下載 CSV，或用任何序列埠軟體存成文字檔）。每行 <code>時間ms,x,y,z</code>：</p>
+<pre>input.setAccelerometerRange(AcceleratorRange.FourG)
+serial.setBaudRate(BaudRate.BaudRate115200)
+loops.everyInterval(20, function () {
+    serial.writeLine("" + control.millis() + "," +
+        input.acceleration(Dimension.X) + "," +
+        input.acceleration(Dimension.Y) + "," +
+        input.acceleration(Dimension.Z))
+})</pre>
+    <p class="hint">也接受沒有時間的 <code>P1,x,y,z</code>（這時會用「取樣率」換算時間，請設成你實際的速度）。</p>
+  </details>
+</section>
+
+</main>
+<script>
+(function(){
+'use strict';
+const $ = id => document.getElementById(id);
+const DEF = {F:300,Peak:500,Min:0.3,Max:1.5,Th:20,Side:70,Cool:0.4,Tau:0.3,Win:0.2,Hz:50,Axis:'x',Flip:'0'};
+
+let raw = null;      // {t:[],x:[],y:[],z:[], name}
+let res = null;      // analysis
+let view = [0,1];
+let selected = -1;
+
+/* ---------- parsing ---------- */
+function parse(text, hz){
+  const lines = text.replace(/^﻿/,'').split(/\r?\n/).map(s=>s.trim()).filter(s=>s.length);
+  if(!lines.length) throw new Error('檔案是空的');
+  const t=[],x=[],y=[],z=[];
+  let timeUnit = null; // 's' or 'ms' or null (unknown)
+  let notes = [];
+
+  // key:value serial format (x:12 lines or x:12,y:3,z:-1000)
+  if(lines.filter(l=>/^[A-Za-z]\w*\s*:\s*-?\d/.test(l)).length > lines.length*0.6){
+    let cur = {};
+    for(const l of lines){
+      for(const m of l.matchAll(/([A-Za-z]\w*)\s*:\s*(-?\d+(?:\.\d+)?)/g)){
+        const k=m[1].toLowerCase(), v=+m[2];
+        const key = /^a?x$/.test(k)?'x':/^a?y$/.test(k)?'y':/^a?z$/.test(k)?'z':(/^(t|time|ms|millis)$/.test(k)?'t':null);
+        if(!key) continue;
+        if(key in cur && key!=='t'){ pushRow(cur); cur={}; }
+        cur[key]=v;
+        if('x' in cur && 'y' in cur && 'z' in cur){ pushRow(cur); cur={}; }
+      }
+    }
+    function pushRow(r){ if('x' in r&&'y' in r&&'z' in r){ x.push(r.x);y.push(r.y);z.push(r.z);t.push('t' in r?r.t:NaN);} }
+    if(t.some(v=>isNaN(v))) t.length=0; else timeUnit='ms';
+    notes.push('序列埠 key:value 格式');
+  } else {
+    const split = l => l.split(/[,\t;]|\s+/).map(s=>s.trim().replace(/^"|"$/g,'')).filter(s=>s.length);
+    let start = 0, cols = null;
+    const first = split(lines[0]);
+    const isNum = s => /^[-+]?\d*\.?\d+(e[-+]?\d+)?$/i.test(s);
+    if(first.filter(isNum).length < first.length - 1 || first.every(s=>!isNum(s))){
+      // header row
+      const hdr = lines[0].split(/[,\t;]/).map(s=>s.trim().replace(/^"|"$/g,'').toLowerCase());
+      cols = {t:-1,x:-1,y:-1,z:-1};
+      hdr.forEach((h,i)=>{
+        if(cols.t<0 && /time|時間|millis|^t$|^ms$/.test(h)){ cols.t=i; if(/milli|\(ms\)|^ms$/.test(h)) timeUnit='ms'; else if(/second|\(s\)|秒/.test(h)) timeUnit='s'; }
+        else if(cols.x<0 && /(^|[^a-z])(a?x|acc(el)?[ _]?x)([^a-z]|$)/.test(h)) cols.x=i;
+        else if(cols.y<0 && /(^|[^a-z])(a?y|acc(el)?[ _]?y)([^a-z]|$)/.test(h)) cols.y=i;
+        else if(cols.z<0 && /(^|[^a-z])(a?z|acc(el)?[ _]?z)([^a-z]|$)/.test(h)) cols.z=i;
+      });
+      if(cols.x<0||cols.y<0||cols.z<0){ cols=null; } // fall back to numeric guess
+      start = 1;
+      notes.push('有標題列');
+    }
+    for(let i=start;i<lines.length;i++){
+      const partsAll = lines[i].split(/[,\t;]|\s+/).map(s=>s.trim().replace(/^"|"$/g,''));
+      if(cols){
+        const g = k => cols[k]>=0 ? parseFloat(partsAll[cols[k]]) : NaN;
+        const X=g('x'),Y=g('y'),Z=g('z');
+        if([X,Y,Z].some(isNaN)) continue;
+        x.push(X);y.push(Y);z.push(Z); t.push(cols.t>=0?g('t'):NaN);
+      } else {
+        const nums = partsAll.filter(isNum).map(Number);
+        if(nums.length>=4){ t.push(nums[0]); x.push(nums[1]); y.push(nums[2]); z.push(nums[3]); }
+        else if(nums.length===3){ t.push(NaN); x.push(nums[0]); y.push(nums[1]); z.push(nums[2]); }
+      }
+    }
+    if(t.length && t.some(v=>isNaN(v))) t.length=0;
+  }
+  const n = x.length;
+  if(n < 10) throw new Error('讀不到足夠的 x,y,z 資料（只讀到 '+n+' 筆）。請確認格式。');
+
+  // time
+  let T;
+  if(t.length===n){
+    let dts=[]; for(let i=1;i<n;i++) dts.push(t[i]-t[i-1]);
+    dts.sort((a,b)=>a-b); const md = dts[dts.length>>1];
+    if(!timeUnit) timeUnit = md > 2 ? 'ms' : 's';
+    const k = timeUnit==='ms'?0.001:1;
+    T = t.map(v=>(v-t[0])*k);
+    // repair non-increasing time
+    for(let i=1;i<n;i++) if(!(T[i]>T[i-1])) T[i]=T[i-1]+ (md*k||1/hz);
+    notes.push('時間單位 '+(timeUnit==='ms'?'毫秒':'秒'));
+  } else {
+    T = x.map((_,i)=>i/hz);
+    notes.push('無時間欄，用 '+hz+' Hz');
+  }
+  // units: g -> mg
+  let mx=0; for(let i=0;i<n;i++) mx=Math.max(mx,Math.abs(x[i]),Math.abs(y[i]),Math.abs(z[i]));
+  let X=x,Y=y,Z=z;
+  if(mx < 20){ X=x.map(v=>v*1000);Y=y.map(v=>v*1000);Z=z.map(v=>v*1000); notes.push('單位 g→mg'); }
+  return {t:T,x:X,y:Y,z:Z,notes};
+}
+
+/* ---------- analysis ---------- */
+function getP(){
+  const num = id => { const v=parseFloat($(id).value); return isFinite(v)?v:DEF[id.slice(1)]; };
+  return {F:num('pF'),Peak:num('pPeak'),Min:num('pMin'),Max:num('pMax'),Th:num('pTh'),Side:num('pSide'),
+          Cool:num('pCool'),Win:Math.max(0,num('pWin')),Tau:Math.max(0.01,num('pTau')),Hz:Math.max(1,num('pHz')),Axis:$('pAxis').value,Flip:$('pFlip').value==='1'};
+}
+function analyze(d,P){
+  const n=d.t.length, gx=new Float64Array(n), gy=new Float64Array(n), gz=new Float64Array(n);
+  const th=new Float64Array(n), F=new Float64Array(n);
+  // gravity = zero-phase low-pass (forward + backward), so the tilt angle does not lag behind the motion
+  const lp=(src,out)=>{
+    let k0=0,acc=0; while(k0<n-1 && d.t[k0]-d.t[0]<P.Tau){acc+=src[k0];k0++;} let v=k0?acc/k0:src[0];
+    for(let i=0;i<n;i++){ const dt=i?d.t[i]-d.t[i-1]:0, a=dt/(P.Tau+dt); v+=a*(src[i]-v); out[i]=v; }
+    k0=n-1;acc=0; let c=0; while(k0>0 && d.t[n-1]-d.t[k0]<P.Tau){acc+=out[k0];k0--;c++;} v=c?acc/c:out[n-1];
+    for(let i=n-1;i>=0;i--){ const dt=i<n-1?d.t[i+1]-d.t[i]:0, a=dt/(P.Tau+dt); v+=a*(out[i]-v); out[i]=v; }
+  };
+  lp(d.x,gx); lp(d.y,gy); lp(d.z,gz);
+  for(let i=0;i<n;i++){
+    const ax=gx[i], ay=gy[i], az=gz[i];
+    const along = P.Axis==='x'?ax:ay, other = P.Axis==='x'?ay:ax;
+    let deg = Math.atan2(along, Math.hypot(other,az))*180/Math.PI;
+    th[i] = P.Flip? -deg : deg;
+    F[i] = Math.hypot(d.x[i]-ax, d.y[i]-ay, d.z[i]-az);
+  }
+  // smooth F with a centred moving RMS so one stroke is not split by a momentary dip
+  if(P.Win>0){
+    const sq=new Float64Array(n+1); for(let i=0;i<n;i++) sq[i+1]=sq[i]+F[i]*F[i];
+    let a=0,b=0; const out=new Float64Array(n);
+    for(let i=0;i<n;i++){
+      while(d.t[i]-d.t[a]>P.Win/2) a++;
+      while(b<n-1 && d.t[b+1]-d.t[i]<=P.Win/2) b++;
+      out[i]=Math.sqrt((sq[b+1]-sq[a])/(b-a+1));
+    }
+    F.set(out);
+  }
+  const strokes=[];
+  let state='idle', s=null, coolUntil=-1;
+  for(let i=0;i<n;i++){
+    const tt=d.t[i];
+    if(state==='cool'){ if(tt>=coolUntil) state='idle'; else continue; }
+    if(state==='idle'){
+      if(F[i]>P.F){ state='stroke'; s={i0:i,peak:F[i],L:0,R:0,N:0}; }
+      else continue;
+    }
+    if(state==='stroke'){
+      if(F[i]>P.F){
+        s.peak=Math.max(s.peak,F[i]); s.N++;
+        if(th[i]< -P.Th) s.L++; else if(th[i] > P.Th) s.R++;
+        continue;
+      }
+      // F dropped: judge
+      s.i1=i; finish(s); strokes.push(s); state='cool'; coolUntil=tt+P.Cool;
+    }
+  }
+  if(state==='stroke'){ s.i1=n-1; finish(s); s.cut=true; strokes.push(s); }
+  function finish(s){
+    s.t0=d.t[s.i0]; s.t1=d.t[s.i1]; s.dur=s.t1-s.t0;
+    s.Lp=s.N?100*s.L/s.N:0; s.Rp=s.N?100*s.R/s.N:0;
+    const reasons=[];
+    if(s.peak<P.Peak) reasons.push('太輕');
+    if(s.dur<P.Min) reasons.push('太短');
+    if(s.dur>P.Max) reasons.push('太長');
+    let side=null;
+    if(s.Lp>=P.Side) side='L'; else if(s.Rp>=P.Side) side='R';
+    else if(s.Lp>=15 && s.Rp>=15) reasons.push('左右混亂');
+    else reasons.push('沒有傾斜');
+    s.reasons=reasons;
+    s.cls = reasons.length? 'X' : side;
+  }
+  return {th,F,strokes,P};
+}
+
+/* ---------- rendering ---------- */
+const c1=$('c1'), c2=$('c2'), tip=$('tip');
+function css(v){ return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+function setupCanvas(c){
+  const r=c.getBoundingClientRect(), dpr=window.devicePixelRatio||1;
+  const h=parseInt(c.getAttribute('height'));
+  c.style.height=h+'px';
+  c.width=Math.round(r.width*dpr); c.height=Math.round(h*dpr);
+  const g=c.getContext('2d'); g.setTransform(dpr,0,0,dpr,0,0);
+  return {g,w:r.width,h};
+}
+const PAD={l:52,r:46,t:8,b:24};
+function niceTicks(lo,hi,count){
+  const span=hi-lo||1, step0=span/count, mag=Math.pow(10,Math.floor(Math.log10(step0)));
+  const step=[1,2,5,10].map(m=>m*mag).find(s=>span/s<=count)||mag*10;
+  const out=[]; for(let v=Math.ceil(lo/step)*step; v<=hi+1e-9; v+=step) out.push(+v.toFixed(10));
+  return out;
+}
+function idxRange(){
+  const t=raw.t; let a=0,b=t.length-1;
+  let lo=0,hi=t.length-1; while(lo<hi){const m=(lo+hi)>>1; if(t[m]<view[0]) lo=m+1; else hi=m;} a=Math.max(0,lo-1);
+  lo=0;hi=t.length-1; while(lo<hi){const m=(lo+hi+1)>>1; if(t[m]>view[1]) hi=m-1; else lo=m;} b=Math.min(t.length-1,lo+1);
+  return [a,b];
+}
+function drawLine(g,xs,ys,a,b,X,Y,color,w){
+  g.strokeStyle=color; g.lineWidth=w||1.4; g.beginPath();
+  const step=Math.max(1,Math.floor((b-a)/ (g.canvas.width*1.5)));
+  for(let i=a;i<=b;i+=step){ const px=X(xs[i]), py=Y(ys[i]); i===a?g.moveTo(px,py):g.lineTo(px,py); }
+  g.stroke();
+}
+function frame(g,w,h,X,yt,Y,label,right){
+  g.fillStyle=css('--card'); g.fillRect(0,0,w,h);
+  g.font='11px system-ui,sans-serif'; g.textBaseline='middle';
+  g.strokeStyle=css('--grid'); g.lineWidth=1; g.fillStyle=css('--muted');
+  for(const v of yt){ const y=Math.round(Y(v))+.5; g.beginPath(); g.moveTo(PAD.l,y); g.lineTo(w-PAD.r,y); g.stroke(); g.textAlign='right'; g.fillText(v,PAD.l-6,y); }
+  const xt=niceTicks(view[0],view[1],Math.max(3,Math.floor((w-PAD.l-PAD.r)/80)));
+  g.textAlign='center'; g.textBaseline='top';
+  for(const v of xt){ const x=Math.round(X(v))+.5; g.beginPath(); g.moveTo(x,PAD.t); g.lineTo(x,h-PAD.b); g.stroke(); g.fillText(v+'s',x,h-PAD.b+5); }
+  if(right){ g.textAlign='left'; g.textBaseline='middle'; g.fillStyle=css('--theta'); for(const [v,yy] of right) g.fillText(v+'°',w-PAD.r+6,yy); }
+}
+function draw(){
+  if(!raw){ for(const c of [c1,c2]){ const {g,w,h}=setupCanvas(c); g.fillStyle=css('--card'); g.fillRect(0,0,w,h); g.fillStyle=css('--muted'); g.font='14px system-ui,sans-serif'; g.textAlign='center'; g.fillText('尚無資料',w/2,h/2);} return; }
+  const [a,b]=idxRange();
+  // chart 1
+  {
+    const {g,w,h}=setupCanvas(c1);
+    let lo=Infinity,hi=-Infinity; for(let i=a;i<=b;i++){ for(const v of [raw.x[i],raw.y[i],raw.z[i]]){ if(v<lo)lo=v; if(v>hi)hi=v; } }
+    if(!isFinite(lo)){lo=-1000;hi=1000;} const pad=(hi-lo)*0.08||100; lo-=pad; hi+=pad;
+    const X=t=>PAD.l+(t-view[0])/(view[1]-view[0])*(w-PAD.l-PAD.r), Y=v=>PAD.t+(hi-v)/(hi-lo)*(h-PAD.t-PAD.b);
+    frame(g,w,h,X,niceTicks(lo,hi,5),Y);
+    bands(g,X,h);
+    g.save(); g.beginPath(); g.rect(PAD.l,PAD.t,w-PAD.l-PAD.r,h-PAD.t-PAD.b); g.clip();
+    drawLine(g,raw.t,raw.x,a,b,X,Y,css('--x')); drawLine(g,raw.t,raw.y,a,b,X,Y,css('--y')); drawLine(g,raw.t,raw.z,a,b,X,Y,css('--z'));
+    g.restore();
+    c1._map={X,w,h};
+  }
+  // chart 2: F left axis, theta right axis
+  {
+    const {g,w,h}=setupCanvas(c2);
+    let fhi=0; for(let i=a;i<=b;i++) if(res.F[i]>fhi) fhi=res.F[i];
+    fhi=Math.max(fhi*1.1, res.P.Peak*1.2, res.P.F*1.5);
+    const X=t=>PAD.l+(t-view[0])/(view[1]-view[0])*(w-PAD.l-PAD.r);
+    const YF=v=>PAD.t+(fhi-v)/fhi*(h-PAD.t-PAD.b);
+    const tmax=90, YT=v=>PAD.t+(tmax-v)/(2*tmax)*(h-PAD.t-PAD.b);
+    const rt=[-90,-45,-res.P.Th,0,res.P.Th,45,90].filter((v,i,arr)=>arr.indexOf(v)===i).sort((p,q)=>q-p).map(v=>[v,YT(v)]);
+    frame(g,w,h,X,niceTicks(0,fhi,5),YF,'',rt);
+    bands(g,X,h);
+    const L=PAD.l, R=w-PAD.r;
+    g.setLineDash([5,4]); g.lineWidth=1;
+    g.strokeStyle=css('--force'); g.globalAlpha=.7;
+    for(const v of [res.P.F,res.P.Peak]){ const y=YF(v); g.beginPath(); g.moveTo(L,y); g.lineTo(R,y); g.stroke(); }
+    g.fillStyle=css('--force'); g.textAlign='left'; g.textBaseline='bottom'; g.font='11px system-ui,sans-serif';
+    g.fillText('開始 '+res.P.F+' mg',L+4,YF(res.P.F)-1); g.fillText('最少 '+res.P.Peak+' mg',L+4,YF(res.P.Peak)-1);
+    g.strokeStyle=css('--theta');
+    for(const v of [res.P.Th,-res.P.Th]){ const y=YT(v); g.beginPath(); g.moveTo(L,y); g.lineTo(R,y); g.stroke(); }
+    g.globalAlpha=1; g.setLineDash([]);
+    g.save(); g.beginPath(); g.rect(PAD.l,PAD.t,w-PAD.l-PAD.r,h-PAD.t-PAD.b); g.clip();
+    drawLine(g,raw.t,res.th,a,b,X,v=>YT(Math.max(-tmax,Math.min(tmax,v))),css('--theta'),1.6);
+    drawLine(g,raw.t,res.F,a,b,X,YF,css('--force'),1.4);
+    g.restore();
+    // stroke labels
+    g.font='bold 12px system-ui,sans-serif'; g.textAlign='center'; g.textBaseline='top';
+    res.strokes.forEach((s,i)=>{
+      if(s.t1<view[0]||s.t0>view[1]) return;
+      const x=(X(s.t0)+X(s.t1))/2; if(x<PAD.l||x>R) return;
+      g.fillStyle = s.cls==='L'?css('--left'):s.cls==='R'?css('--right'):css('--bad');
+      if(X(s.t1)-X(s.t0) > 10 || (view[1]-view[0])<30) g.fillText(s.cls==='L'?'左':s.cls==='R'?'右':'✕',x,PAD.t+2);
+    });
+    c2._map={X,w,h};
+  }
+}
+function bands(g,X,h){
+  res.strokes.forEach((s,i)=>{
+    if(s.t1<view[0]||s.t0>view[1]) return;
+    const x0=Math.max(PAD.l,X(s.t0)), x1=Math.min(g.canvas.width,X(s.t1));
+    g.fillStyle = s.cls==='L'?css('--leftbg'):s.cls==='R'?css('--rightbg'):css('--badbg');
+    g.fillRect(x0,PAD.t,Math.max(1.5,x1-x0),h-PAD.t-PAD.b);
+    if(i===selected){ g.strokeStyle=css('--accent'); g.lineWidth=2; g.strokeRect(x0,PAD.t+1,Math.max(1.5,x1-x0),h-PAD.t-PAD.b-2); }
+  });
+}
+
+/* ---------- table & stats ---------- */
+function render(){
+  const s=res.strokes;
+  const nL=s.filter(v=>v.cls==='L').length, nR=s.filter(v=>v.cls==='R').length, nX=s.length-nL-nR;
+  $('sTotal').textContent=s.length; $('sL').textContent=nL; $('sR').textContent=nR; $('sX').textContent=nX;
+  $('sRate').textContent=s.length? Math.round(100*(nL+nR)/s.length)+'%':'–';
+  const val=s.filter(v=>v.cls!=='X');
+  if(val.length>=2){ const span=val[val.length-1].t0-val[0].t0; $('sSpm').textContent= span>0? Math.round((val.length-1)/span*60):'–'; } else $('sSpm').textContent='–';
+  const rc={}; s.forEach(v=>v.reasons.forEach(r=>rc[r]=(rc[r]||0)+1));
+  const parts=Object.entries(rc).sort((a,b)=>b[1]-a[1]).map(([k,v])=>k+' '+v+' 次');
+  $('reasonSummary').textContent = s.length? ('無效原因：'+(parts.length?parts.join('、'):'無') + '。資料共 '+raw.t.length+' 筆、'+raw.t[raw.t.length-1].toFixed(1)+' 秒，約 '+Math.round((raw.t.length-1)/raw.t[raw.t.length-1])+' Hz。') : '沒有偵測到任何一下。可以試著把「開始划槳」門檻調低。';
+  const tb=$('tbody');
+  if(!s.length){ tb.innerHTML='<tr><td colspan="8" class="empty">沒有偵測到划槳動作。</td></tr>'; return; }
+  tb.innerHTML=s.map((v,i)=>`<tr data-i="${i}" class="${i===selected?'sel':''}"><td>${i+1}</td><td><span class="tag ${v.cls}">${v.cls==='L'?'有效左槳':v.cls==='R'?'有效右槳':'無效'}</span></td><td>${v.t0.toFixed(2)}</td><td>${v.dur.toFixed(2)}</td><td>${Math.round(v.peak)}</td><td>${Math.round(v.Lp)}</td><td>${Math.round(v.Rp)}</td><td>${v.reasons.join('、')||'—'}${v.cut?'（資料結束時還在划）':''}</td></tr>`).join('');
+}
+$('tbody').addEventListener('click',e=>{
+  const tr=e.target.closest('tr[data-i]'); if(!tr) return;
+  selected=+tr.dataset.i; const s=res.strokes[selected];
+  const span=Math.min(raw.t[raw.t.length-1], Math.max(6, view[1]-view[0] > 20 ? 8 : view[1]-view[0]));
+  const mid=(s.t0+s.t1)/2; setView(mid-span/2, mid+span/2);
+  render(); $('wrap').scrollIntoView({behavior:'smooth',block:'start'});
+});
+
+function run(){
+  if(!raw){ draw(); return; }
+  res=analyze(raw,getP()); if(selected>=res.strokes.length) selected=-1; render(); draw();
+}
+function load(text,name){
+  try{
+    const d=parse(text,getP().Hz); raw=d; raw.text=text; raw.name=name; selected=-1;
+    view=[0,d.t[d.t.length-1]];
+    if(view[1]>40) view=[0,30];
+    $('fileinfo').textContent=name+'：'+d.t.length+' 筆（'+d.notes.join('，')+'）';
+    run();
+  }catch(err){ $('fileinfo').innerHTML='<span class="warn">讀取失敗：'+err.message+'</span>'; }
+}
+
+/* ---------- view control ---------- */
+function setView(a,b){
+  const T=raw.t[raw.t.length-1], minSpan=0.5;
+  let span=Math.max(minSpan,Math.min(T,b-a)); a=Math.max(0,Math.min(T-span,a)); view=[a,a+span]; draw();
+}
+function zoom(f,center){ if(!raw) return; const c=center??(view[0]+view[1])/2, sp=(view[1]-view[0])*f; setView(c-(c-view[0])*f, c-(c-view[0])*f+sp); }
+$('zin').onclick=()=>zoom(0.5); $('zout').onclick=()=>zoom(2); $('zall').onclick=()=>raw&&setView(0,raw.t[raw.t.length-1]);
+for(const c of [c1,c2]){
+  c.addEventListener('wheel',e=>{ if(!raw||!c._map) return; e.preventDefault(); const t=tAt(c,e); zoom(e.deltaY>0?1.25:0.8,t); },{passive:false});
+  let drag=null;
+  c.addEventListener('pointerdown',e=>{ if(!raw) return; drag={x:e.clientX,v:view.slice()}; c.setPointerCapture(e.pointerId); });
+  c.addEventListener('pointermove',e=>{
+    if(!raw||!c._map) return;
+    if(drag){ const {w}=c._map; const dt=(e.clientX-drag.x)/(w-PAD.l-PAD.r)*(drag.v[1]-drag.v[0]); setView(drag.v[0]-dt,drag.v[1]-dt); tip.style.display='none'; return; }
+    showTip(c,e);
+  });
+  c.addEventListener('pointerup',()=>drag=null);
+  c.addEventListener('pointerleave',()=>{ drag=null; tip.style.display='none'; });
+}
+function tAt(c,e){ const r=c.getBoundingClientRect(), {w}=c._map; return view[0]+(e.clientX-r.left-PAD.l)/(w-PAD.l-PAD.r)*(view[1]-view[0]); }
+function showTip(c,e){
+  const t=tAt(c,e); if(t<view[0]||t>view[1]){ tip.style.display='none'; return; }
+  let lo=0,hi=raw.t.length-1; while(lo<hi){const m=(lo+hi)>>1; if(raw.t[m]<t) lo=m+1; else hi=m;}
+  const i=lo; const s=res.strokes.findIndex(v=>raw.t[i]>=v.t0&&raw.t[i]<=v.t1);
+  let html=`t = ${raw.t[i].toFixed(2)} s<br>x ${Math.round(raw.x[i])}　y ${Math.round(raw.y[i])}　z ${Math.round(raw.z[i])} mg<br>θ ${res.th[i].toFixed(1)}°　F ${Math.round(res.F[i])} mg`;
+  if(s>=0){ const v=res.strokes[s]; html+=`<br><b>第 ${s+1} 下：${v.cls==='L'?'有效左槳':v.cls==='R'?'有效右槳':'無效（'+v.reasons.join('、')+'）'}</b>`; }
+  tip.innerHTML=html; tip.style.display='block';
+  const wr=$('wrap').getBoundingClientRect();
+  let left=e.clientX-wr.left+14, top=e.clientY-wr.top+14;
+  if(left+tip.offsetWidth>wr.width) left=e.clientX-wr.left-tip.offsetWidth-14;
+  tip.style.left=Math.max(0,left)+'px'; tip.style.top=top+'px';
+}
+
+/* ---------- demo data ---------- */
+function makeDemo(){
+  // 50 Hz, ms timestamps, like the MakeCode data logger
+  let seed=7; const rnd=()=>{ seed=(seed*16807)%2147483647; return seed/2147483647; };
+  const gauss=()=>{ let u=0; for(let k=0;k<6;k++) u+=rnd(); return (u-3)*0.7; };
+  // [type, side(-1 left / 1 right / 0 none), tiltDeg, peak mg, duration s, gap s]
+  const plan=[
+    ['ok',-1,35,1100,0.8,0.9],['ok',1,35,1150,0.8,0.9],['ok',-1,33,1050,0.75,0.9],['ok',1,36,1200,0.85,0.9],
+    ['ok',-1,32,1000,0.8,0.9],['ok',1,35,1080,0.8,1.0],
+    ['light',-1,35,560,0.8,1.0],   // 太輕
+    ['ok',1,35,1100,0.8,1.0],
+    ['short',-1,35,1300,0.1,1.0],  // 太短
+    ['flat',0,0,1100,0.8,1.0],     // 沒有傾斜
+    ['ok',-1,35,1100,0.8,0.9],['ok',1,35,1150,0.8,1.0],
+    ['mixed',0,55,1100,0.8,1.0],   // 左右混亂
+    ['ok',-1,35,1150,0.75,0.9],['ok',1,35,1200,0.75,0.9],['ok',-1,35,1180,0.75,0.9],['ok',1,35,1220,0.75,1.0],
+    ['long',1,35,1000,2.4,1.0],    // 太長
+    ['ok',-1,35,1100,0.8,0.9],['ok',1,35,1120,0.8,1.2]
+  ];
+  const hz=50, dt=1/hz; const rows=[];
+  const ev=[]; let t=1.5;
+  for(const p of plan){ ev.push({t0:t,t1:t+p[4],type:p[0],side:p[1],tilt:p[2],peak:p[3],dur:p[4]}); t+=p[4]+p[5]; }
+  const T=t+1.0;
+  const smooth=u=>u<=0?0:u>=1?1:u*u*(3-2*u);
+  const smoothSign=c=>Math.max(-1,Math.min(1,c*4));
+  // tilt keyframes: shaft is held tilted from just before the catch until just after the exit,
+  // and rolls smoothly to the next side during the recovery
+  const key=[[0,0]];
+  for(const e of ev){ const v=e.type==='flat'?0:e.side*e.tilt; key.push([e.t0-0.12,v,e]); key.push([e.t1+0.08,v,e]); }
+  key.push([T,0]);
+  const tiltAt=tt=>{
+    for(let k=0;k<key.length-1;k++){
+      const [ta,va,ea]=key[k], [tb,vb]=key[k+1];
+      if(tt<ta||tt>tb) continue;
+      if(ea && ea.type==='mixed' && key[k+1][2]===ea) return ea.tilt*smoothSign(Math.cos(Math.PI*(tt-ea.t0+0.12)/(ea.dur+0.2)));
+      return va+(vb-va)*smooth((tt-ta)/(tb-ta||1));
+    }
+    return 0;
+  };
+  for(let k=0;k*dt<T;k++){
+    const tt=k*dt; let fx=0, fy=0, fz=0;
+    for(const e of ev){
+      if(tt<e.t0||tt>e.t1) continue;
+      const ph=(tt-e.t0)/e.dur, env=Math.sin(Math.PI*ph);
+      fy += -e.peak*0.85*Math.sin(2*Math.PI*ph*(e.type==='long'?3:1));          // pull back, then slow down
+      fz += e.peak*0.35*Math.sin(4*Math.PI*ph);            // blade catch / exit bumps
+      fx += e.peak*0.35*env*Math.sin(2*Math.PI*7*tt);      // shaft vibration
+    }
+    const r=tiltAt(tt)*Math.PI/180;
+    // micro:bit face up: z ≈ -1000 mg; right end of the shaft down → x positive
+    const gx=1000*Math.sin(r), gz=-1000*Math.cos(r), gy=0;
+    rows.push([Math.round(tt*1000), Math.round(gx+fx+gauss()*20), Math.round(gy+fy+gauss()*20), Math.round(gz+fz+gauss()*20)]);
+  }
+  return 'Time (milliseconds),x,y,z\n'+rows.map(r=>r.join(',')).join('\n')+'\n';
+}
+
+/* ---------- UI wiring ---------- */
+$('demo').onclick=()=>load(makeDemo(),'範例資料');
+$('dlsample').onclick=()=>{ const blob=new Blob([makeDemo()],{type:'text/csv'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='microbit-paddle-sample.csv'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000); };
+$('pastebtn').onclick=()=>{ const b=$('pastebox'); b.style.display=b.style.display==='none'?'block':'none'; };
+$('pastego').onclick=()=>load($('pastearea').value,'貼上的資料');
+$('file').onchange=e=>{ const f=e.target.files[0]; if(f) readFile(f); };
+function readFile(f){ const r=new FileReader(); r.onload=()=>load(r.result,f.name); r.readAsText(f); }
+const drop=$('drop');
+['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over');}));
+['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('over');}));
+drop.addEventListener('drop',e=>{ const f=e.dataTransfer.files[0]; if(f) readFile(f); });
+document.querySelectorAll('.params input,.params select').forEach(el=>el.addEventListener('input',()=>{
+  if(el.id==='pHz' && raw && raw.text){ load(raw.text,raw.name); return; }
+  run();
+}));
+$('reset').onclick=()=>{ for(const k in DEF){ $('p'+k).value=DEF[k]; } if(raw) load(raw.text,raw.name); };
+$('export').onclick=()=>{
+  if(!res||!res.strokes.length) return;
+  const lines=['編號,結果,開始秒,結束秒,時間長秒,最大力量mg,左傾%,右傾%,原因'];
+  res.strokes.forEach((v,i)=>lines.push([i+1,v.cls==='L'?'有效左槳':v.cls==='R'?'有效右槳':'無效',v.t0.toFixed(2),v.t1.toFixed(2),v.dur.toFixed(2),Math.round(v.peak),Math.round(v.Lp),Math.round(v.Rp),v.reasons.join('/')].join(',')));
+  const blob=new Blob(['﻿'+lines.join('\n')],{type:'text/csv'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
+  a.download=(raw.name||'data').replace(/\.[^.]+$/,'')+'-判斷結果.csv'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+let rz; window.addEventListener('resize',()=>{ clearTimeout(rz); rz=setTimeout(draw,100); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',draw);
+window.__sensor={parse,analyze,getP,makeDemo,load,get res(){return res;}};
+draw();
+})();
+</script>
+</body>
+</html>

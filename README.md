@@ -13,6 +13,8 @@
 
 **線上試玩：** https://lester47.github.io/smartpaddle-play/
 
+**划槳感測分析（micro:bit 三軸加速度）：** https://lester47.github.io/smartpaddle-play/sensor/ — 上傳資料、畫圖、判斷每一下是有效左槳／有效右槳／無效。
+
 ## 場景
 
 開始選單可選三個場景（風格模擬，非實地測繪）：臺灣・日月潭、日本・富士山湖畔、歐洲・阿爾卑斯山湖泊。比賽中按 O 可換場景（會重新開始）。上次選的場景會記住；網址加 `?theme=fuji-lakeside` 或 `?theme=alpine-lake` 可直接指定。
