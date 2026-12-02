@@ -83,6 +83,7 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:
 .gauge .mid{position:absolute;left:50%;top:0;bottom:0;width:1px;background:var(--muted)}
 .gauge .needle{position:absolute;top:2px;bottom:2px;width:8px;margin-left:-4px;border-radius:4px;background:var(--theta);left:50%;transition:left .08s linear}
 .gl{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:3px}
+.ext{border:1px solid var(--right);background:var(--rightbg);border-radius:8px;padding:8px 12px;margin:6px 0;font-size:14px}.ext ol{margin:4px 0 0;padding-left:20px}
 .prog{margin-top:12px}.prog .row{justify-content:space-between}.prog p{margin:4px 0}.prog pre{margin:6px 0 0}
 </style>
 </head>
@@ -135,13 +136,21 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:
 <section class="card" id="code">
   <h2>micro:bit 程式（MakeCode JavaScript）</h2>
   <ol style="padding-left:20px;margin:0 0 10px">
-    <li>打開 <a href="https://makecode.microbit.org/" target="_blank" rel="noopener">makecode.microbit.org</a>，按「新增專案」。</li>
+    <li>打開 <a href="https://makecode.microbit.org/" target="_blank" rel="noopener">makecode.microbit.org</a>，按「新增專案」，取個名字。</li>
+    <li><b>先加擴充，再貼程式</b>（方法 B 不用加，可跳過這步）：見下面每個方法的「先加擴充」框。沒加就貼上，會出現「找不到 'datalogger'」或「找不到 'FlashLogTimeStampFormat'」這類錯誤。</li>
     <li>上方切到 <b>JavaScript</b>，把原本的內容全部刪掉，按下面的「複製」再貼上。</li>
-    <li>方法 A 要先加擴充：左邊「擴充功能」搜尋 <b>datalogger</b>；方法 C 搜尋 <b>bluetooth</b>（會取代 radio），並在齒輪「專案設定」選 <b>No Pairing Required</b>。</li>
     <li>按「下載」，把 .hex 燒進 micro:bit。可以再切回「積木」看對應的積木。</li>
   </ol>
   <div class="prog">
     <div class="row"><b>方法 A：存在 micro:bit 裡（資料記錄器）</b><button class="copy" data-for="codeA">複製</button></div>
+    <div class="ext"><b>先加擴充（在貼上程式之前）</b>
+      <ol>
+        <li>在「積木」畫面，左邊分類清單最下面按 <b>擴充功能</b>（Extensions）。</li>
+        <li>在搜尋框輸入 <b>datalogger</b>，按 Enter。</li>
+        <li>點出現的 <b>datalogger</b> 卡片。</li>
+        <li>回到編輯器，左邊分類多出「資料記錄器（Data Logger）」就成功了，再切到 JavaScript 貼上程式。</li>
+      </ol>
+    </div>
     <p class="hint">按 A 開始／停止記錄（打勾＝記錄中），A+B 一起按清除舊資料。記完把 micro:bit 接電腦，打開 MICROBIT 磁碟的 <code>MY_DATA.HTM</code>，按 Download 得到 CSV，再到「1. 載入資料」上傳。每秒 50 筆。</p>
 <pre id="codeA">// 方法 A：資料記錄器（存在 micro:bit 裡，之後下載 CSV）
 let recording = false
@@ -173,7 +182,7 @@ loops.everyInterval(20, function () {
 })</pre>
   </div>
   <div class="prog">
-    <div class="row"><b>方法 B：USB 序列埠即時傳（即時判斷用，建議）</b><button class="copy" data-for="codeB">複製</button></div>
+    <div class="row"><b>方法 B：USB 序列埠即時傳（即時判斷用，建議；不用加擴充）</b><button class="copy" data-for="codeB">複製</button></div>
     <p class="hint">接 USB 線，用電腦版 Chrome 或 Edge 按上方「連接 USB」。每秒 50 筆，每行 <code>時間ms,x,y,z</code>。燒好後要先關掉 MakeCode 網頁的連線，序列埠才不會被佔用。</p>
 <pre id="codeB">// 方法 B：USB 序列埠即時傳（每秒 50 筆，每行：時間ms,x,y,z）
 input.setAccelerometerRange(AcceleratorRange.FourG)
@@ -188,6 +197,15 @@ loops.everyInterval(20, function () {
   </div>
   <div class="prog">
     <div class="row"><b>方法 C：藍牙即時傳（不用線）</b><button class="copy" data-for="codeC">複製</button></div>
+    <div class="ext"><b>先加擴充（在貼上程式之前）</b>
+      <ol>
+        <li>在「積木」畫面，左邊分類清單最下面按 <b>擴充功能</b>（Extensions）。</li>
+        <li>在搜尋框輸入 <b>bluetooth</b>，按 Enter。</li>
+        <li>點出現的 <b>bluetooth</b> 卡片。會跳出「會移除 radio」的提示，選移除並加入 bluetooth。</li>
+        <li>回到編輯器，左邊分類多出「藍牙（Bluetooth）」就成功了，再切到 JavaScript 貼上程式。</li>
+      </ol>
+    </div>
+    <p class="hint">另外按右上齒輪 → <b>專案設定</b>，選 <b>No Pairing Required: Anyone can connect via Bluetooth</b>，再按儲存。</p>
     <p class="hint">用 Chrome（電腦或 Android）按上方「連接藍牙」，選 BBC micro:bit。藍牙比較慢，每秒 20 筆，每行 <code>x,y,z</code>。連上時 micro:bit 會顯示打勾。</p>
 <pre id="codeC">// 方法 C：藍牙即時傳（每秒 20 筆，每行：x,y,z）
 // 先加入「bluetooth」擴充；專案設定選 No Pairing Required
