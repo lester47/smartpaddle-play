@@ -109,6 +109,7 @@ td select{font:inherit;font-size:13px;padding:2px 4px;border:1px solid var(--lin
     <button id="lvSim">模擬串流（不用 micro:bit）</button>
     <button id="lvStop" disabled>停止</button>
     <button id="lvClear">計數歸零</button>
+    <label class="hint">收哪支槳 <select id="lvPid"><option value="auto">第一個收到的</option><option value="1">P1</option><option value="2">P2</option></select></label>
     <span id="lvStatus" class="hint">尚未連接</span>
   </div>
   <p class="hint" id="lvSupport" style="margin:6px 0 0"></p>
@@ -129,25 +130,78 @@ td select{font:inherit;font-size:13px;padding:2px 4px;border:1px solid var(--lin
     <div class="stat"><div class="k">有效率</div><div class="v" id="lvRate">–</div></div>
     <div class="stat"><div class="k">槳頻（近 20 秒，下/分）</div><div class="v" id="lvSpm">–</div></div>
     <div class="stat"><div class="k">收到資料</div><div class="v" id="lvHz" style="font-size:20px">–</div></div>
+    <div class="stat"><div class="k">掉包筆數（方法 D）</div><div class="v" id="lvLost" style="font-size:20px">–</div></div>
   </div>
+  <div class="legend" style="margin-top:10px"><span><i style="background:var(--x)"></i>x</span><span><i style="background:var(--y)"></i>y</span><span><i style="background:var(--z)"></i>z</span><span>（原始加速度 mg，最近 10 秒）</span></div>
+  <canvas id="lvC0" height="200"></canvas>
   <div class="legend" style="margin-top:10px"><span><i style="background:var(--theta)"></i>傾斜角 θ</span><span><i style="background:var(--force)"></i>動作力量 F</span><span><b style="background:var(--leftbg);border:1px solid var(--left)"></b>有效左</span><span><b style="background:var(--rightbg);border:1px solid var(--right)"></b>有效右</span><span><b style="background:var(--badbg);border:1px solid var(--bad)"></b>無效</span><span>（最近 10 秒）</span></div>
   <canvas id="lvC" height="220"></canvas>
   <div class="row" style="margin-top:10px">
     <button id="lvToAnalyze">把錄到的資料送到下方分析</button>
-    <button id="lvSave">下載錄到的資料 CSV</button>
+    <button id="lvSave" class="primary">下載錄到的資料 CSV</button>
+    <button id="lvRestart">清掉，重新開始錄</button>
     <span class="hint" id="lvRec"></span>
   </div>
-  <p class="hint" style="margin-bottom:0">micro:bit 要先燒入下方「micro:bit 程式」的方法 B（USB）或方法 C（藍牙）。判斷參數就是「判斷參數」那一區，改了立刻生效。即時模式只能用「往前」的濾波，傾斜角會慢約 0.3 秒，所以每一下結束後約 0.2 秒才顯示結果，結果可能和事後分析有一點差別。</p>
+  <p class="hint" style="margin-bottom:0">micro:bit 要先燒入下方「micro:bit 程式」的方法 D（槳＋接收端，建議）、方法 B（USB）或方法 C（藍牙）。方法 D 是把接收端插在電腦上，按「連接 USB」。一連上就開始錄，存檔前不用另外按開始；想從頭錄就按「清掉，重新開始錄」。判斷參數就是「判斷參數」那一區，改了立刻生效。即時模式只能用「往前」的濾波，傾斜角會慢約 0.3 秒，所以每一下結束後約 0.2 秒才顯示結果，結果可能和事後分析有一點差別。</p>
 </section>
 
 <section class="card" id="code">
   <h2>micro:bit 程式（MakeCode JavaScript）</h2>
   <ol style="padding-left:20px;margin:0 0 10px">
     <li>打開 <a href="https://makecode.microbit.org/" target="_blank" rel="noopener">makecode.microbit.org</a>，按「新增專案」，取個名字。</li>
-    <li><b>先加擴充，再貼程式</b>（方法 B 不用加，可跳過這步）：見下面每個方法的「先加擴充」框。沒加就貼上，會出現「找不到 'datalogger'」或「找不到 'FlashLogTimeStampFormat'」這類錯誤。</li>
+    <li><b>先加擴充，再貼程式</b>（方法 B、D 不用加，可跳過這步）：見下面每個方法的「先加擴充」框。沒加就貼上，會出現「找不到 'datalogger'」或「找不到 'FlashLogTimeStampFormat'」這類錯誤。</li>
     <li>上方切到 <b>JavaScript</b>，把原本的內容全部刪掉，按下面的「複製」再貼上。</li>
     <li>按「下載」，把 .hex 燒進 micro:bit。可以再切回「積木」看對應的積木。</li>
   </ol>
+  <div class="prog">
+    <div class="row"><b>方法 D：槳上的 micro:bit 無線廣播 → 電腦端 micro:bit 接收（建議；不用加擴充）</b></div>
+    <p class="hint">兩片 micro:bit 用內建的無線電（radio，和藍牙同一個 2.4 GHz 晶片）互傳，比藍牙快：每秒 50 筆。槳上那片裝電池盒，一開機就一直廣播；接收端用 USB 線插電腦，用電腦版 Chrome 或 Edge 按上方「連接 USB」。每筆都有編號，網頁會算出掉了幾筆。無線電群組是 89，不會和比賽用的 P1／P2（群組 88）互相干擾。第二支槳把 <code>PADDLE_ID</code> 改成 2。</p>
+    <div class="row"><b>D-1 槳端</b><button class="copy" data-for="codeD1">複製</button></div>
+<pre id="codeD1">// 槳端：每 20 毫秒（每秒 50 筆）用無線電廣播一次三軸加速度
+// 第二支槳把 PADDLE_ID 改成 2
+let PADDLE_ID = 1
+let seq = 0
+radio.setGroup(89)
+radio.setTransmitPower(7)
+basic.showNumber(PADDLE_ID)
+loops.everyInterval(20, function () {
+    let buf = pins.createBuffer(13)
+    buf.setNumber(NumberFormat.UInt8LE, 0, PADDLE_ID)
+    buf.setNumber(NumberFormat.UInt16LE, 1, seq)
+    buf.setNumber(NumberFormat.UInt32LE, 3, control.millis())
+    buf.setNumber(NumberFormat.Int16LE, 7, input.acceleration(Dimension.X))
+    buf.setNumber(NumberFormat.Int16LE, 9, input.acceleration(Dimension.Y))
+    buf.setNumber(NumberFormat.Int16LE, 11, input.acceleration(Dimension.Z))
+    radio.sendBuffer(buf)
+    seq = (seq + 1) % 65536
+    if (seq % 25 == 0) {
+        led.toggle(4, 4)
+    }
+})</pre>
+    <div class="row" style="margin-top:8px"><b>D-2 接收端（插電腦）</b><button class="copy" data-for="codeD2">複製</button></div>
+<pre id="codeD2">// 接收端：插在電腦 USB，把收到的資料一行一行送到網頁
+// 每行：P槳號,編號,槳的時間ms,x,y,z（單位 mg）
+let count = 0
+radio.setGroup(89)
+serial.setBaudRate(BaudRate.BaudRate115200)
+basic.showIcon(IconNames.SmallDiamond)
+radio.onReceivedBuffer(function (buf) {
+    if (buf.length &lt; 13) {
+        return
+    }
+    serial.writeLine("P" + buf.getNumber(NumberFormat.UInt8LE, 0) + "," +
+        buf.getNumber(NumberFormat.UInt16LE, 1) + "," +
+        buf.getNumber(NumberFormat.UInt32LE, 3) + "," +
+        buf.getNumber(NumberFormat.Int16LE, 7) + "," +
+        buf.getNumber(NumberFormat.Int16LE, 9) + "," +
+        buf.getNumber(NumberFormat.Int16LE, 11))
+    count += 1
+    if (count % 25 == 0) {
+        led.toggle(2, 2)
+    }
+})</pre>
+    <p class="hint">接收端送到網頁的每一行：<code>P1,編號,槳的時間ms,x,y,z</code>。時間用槳自己的時鐘，所以無線電稍微延遲也不會影響圖。加速度計用預設的 ±2g，和 CreateAI 一樣。</p>
+  </div>
   <div class="prog">
     <div class="row"><b>方法 A：存在 micro:bit 裡（資料記錄器）</b><button class="copy" data-for="codeA">複製</button></div>
     <div class="ext"><b>先加擴充（在貼上程式之前）</b>
@@ -189,7 +243,7 @@ loops.everyInterval(20, function () {
 })</pre>
   </div>
   <div class="prog">
-    <div class="row"><b>方法 B：USB 序列埠即時傳（即時判斷用，建議；不用加擴充）</b><button class="copy" data-for="codeB">複製</button></div>
+    <div class="row"><b>方法 B：USB 序列埠即時傳（micro:bit 直接插電腦；不用加擴充）</b><button class="copy" data-for="codeB">複製</button></div>
     <p class="hint">接 USB 線，用電腦版 Chrome 或 Edge 按上方「連接 USB」。每秒 50 筆，每行 <code>時間ms,x,y,z</code>。燒好後要先關掉 MakeCode 網頁的連線，序列埠才不會被佔用。</p>
 <pre id="codeB">// 方法 B：USB 序列埠即時傳（每秒 50 筆，每行：時間ms,x,y,z）
 input.setAccelerometerRange(AcceleratorRange.FourG)
@@ -845,6 +899,7 @@ let rows=[];            // recorded [tSec,x,y,z]
 let hist=[];            // [t,th,F] for chart
 let arr=[], last=null, t0dev=null, tArrive0=null, lineBuf='', rxCount=0, rxSince=performance.now(), dirty=true;
 let counts={L:0,R:0,X:0};
+let pid=null, lastSeq=null, lost=0, got=0;   // method D (radio): paddle id, sequence numbers
 
 function status(txt){ $('lvStatus').textContent=txt; }
 function setRunning(on){ $('lvStop').disabled=!on; ['lvSerial','lvBle','lvSim'].forEach(id=>$(id).disabled=on); }
@@ -855,6 +910,16 @@ function feedText(chunk){
   if(lineBuf.length>500) lineBuf='';
 }
 function feedLine(line){
+  // method D receiver: P<id>,<seq>,<paddle ms>,x,y,z
+  const m=line.trim().match(/^P(\d+),(\d+),(\d+),(-?\d+),(-?\d+),(-?\d+)\s*$/);
+  if(m){
+    const id=+m[1], seq=+m[2], ms=+m[3], want=$('lvPid').value;
+    if(want==='auto'){ if(pid===null) pid=id; if(id!==pid) return; } else if(id!==+want) return;
+    if(lastSeq!==null){ const gap=(seq-lastSeq+65536)%65536; if(gap===0) return; if(gap>1 && gap<1000) lost+=gap-1; }
+    lastSeq=seq; got++;
+    if(t0dev===null || (last && ms/1000-t0dev<last.t-1)) t0dev=ms/1000-(last?last.t+0.02:0);  // first packet or paddle restarted
+    sample(ms/1000-t0dev,+m[4],+m[5],+m[6],seq,id); return;
+  }
   const nums=(line.match(/-?\d+(?:\.\d+)?/g)||[]).map(Number);
   const hasTag=/^[A-Za-z]/.test(line.trim());
   let t,x,y,z;
@@ -868,14 +933,14 @@ function feedLine(line){
   if(Math.max(Math.abs(x),Math.abs(y),Math.abs(z))<20 && !/\d{3}/.test(line)){ x*=1000;y*=1000;z*=1000; }
   sample(t,x,y,z);
 }
-function sample(t,x,y,z){
+function sample(t,x,y,z,seq,id){
   const P=S.getP();
-  if(last && t<last.t-1){ // device restarted
+  if(last && t<last.t-1 && seq===undefined){ // device restarted
     t0dev=null; tArrive0=null;
   }
   const r=live.push(t,x,y,z,P);
-  rows.push([t,x,y,z]); if(rows.length>200000) rows.splice(0,50000);
-  hist.push([t,r.th,r.F]); while(hist.length && t-hist[0][0]>12) hist.shift();
+  rows.push(seq===undefined?[t,x,y,z]:[t,x,y,z,seq,id]); if(rows.length>400000) rows.splice(0,50000);
+  hist.push([t,r.th,r.F,x,y,z]); while(hist.length && t-hist[0][0]>12) hist.shift();
   last=r; rxCount++; dirty=true;
   if(r.ev) onStroke(r.ev);
 }
@@ -899,7 +964,7 @@ const cv=$('lvC');
 function drawLive(){
   requestAnimationFrame(drawLive);
   const nowMs=performance.now();
-  if(nowMs-rxSince>1000){ const hz=rxCount/((nowMs-rxSince)/1000); $('lvHz').textContent= src? Math.round(hz)+' 筆/秒':'–'; rxCount=0; rxSince=nowMs; $('lvRec').textContent= rows.length? ('已錄 '+rows.length+' 筆、'+(rows[rows.length-1][0]-rows[0][0]).toFixed(1)+' 秒'):''; }
+  if(nowMs-rxSince>1000){ $('lvLost').textContent= lastSeq===null?'–': lost+'（'+(100*lost/Math.max(1,lost+got)).toFixed(1)+'%）'; const hz=rxCount/((nowMs-rxSince)/1000); $('lvHz').textContent= src? Math.round(hz)+' 筆/秒':'–'; rxCount=0; rxSince=nowMs; $('lvRec').textContent= rows.length? ('已錄 '+rows.length+' 筆、'+(rows[rows.length-1][0]-rows[0][0]).toFixed(1)+' 秒'):''; }
   if(!dirty) return; dirty=false;
   const P=S.getP();
   if(last){
@@ -931,15 +996,39 @@ function drawLive(){
   g.setLineDash([5,4]); g.globalAlpha=.7; g.strokeStyle=css('--force'); let y=YF(P.F); g.beginPath(); g.moveTo(L,y); g.lineTo(R,y); g.stroke();
   g.strokeStyle=css('--theta'); for(const v of [P.Th,-P.Th]){ y=YT(v); g.beginPath(); g.moveTo(L,y); g.lineTo(R,y); g.stroke(); }
   g.setLineDash([]); g.globalAlpha=1;
+  drawRaw(tStart,tEnd);
   const line=(idx,Y,color,w)=>{ g.strokeStyle=color; g.lineWidth=w; g.beginPath(); let first=true; for(const h of hist){ if(h[0]<tStart) continue; const px=X(h[0]),py=Y(h[idx]); first?g.moveTo(px,py):g.lineTo(px,py); first=false; } g.stroke(); };
   line(1,YT,css('--theta'),1.8); line(2,YF,css('--force'),1.5);
   if(!last){ g.fillStyle=css('--muted'); g.font='14px system-ui,sans-serif'; g.textAlign='center'; g.textBaseline='middle'; g.fillText('連接 micro:bit 或按「模擬串流」',W/2,H/2); }
+}
+const cv0=$('lvC0');
+function drawRaw(tStart,tEnd){
+  const r=cv0.getBoundingClientRect(), dpr=window.devicePixelRatio||1, H=200; cv0.style.height=H+'px';
+  if(cv0.width!==Math.round(r.width*dpr)){ cv0.width=Math.round(r.width*dpr); cv0.height=Math.round(H*dpr); }
+  const g=cv0.getContext('2d'); g.setTransform(dpr,0,0,dpr,0,0);
+  const W=r.width, L=44, R=W-40, T=8, B=H-22;
+  g.fillStyle=css('--card'); g.fillRect(0,0,W,H);
+  let lo=-1200, hi=1200; for(const h of hist){ if(h[0]<tStart) continue; for(let k=3;k<6;k++){ if(h[k]<lo) lo=h[k]; if(h[k]>hi) hi=h[k]; } }
+  lo=Math.floor(lo/500)*500; hi=Math.ceil(hi/500)*500;
+  const X=t=>L+(t-tStart)/(tEnd-tStart)*(R-L), Y=v=>T+(hi-v)/(hi-lo)*(B-T);
+  g.font='11px system-ui,sans-serif'; g.lineWidth=1; g.strokeStyle=css('--grid'); g.fillStyle=css('--muted'); g.textAlign='right'; g.textBaseline='middle';
+  const step=(hi-lo)>3000?1000:500;
+  for(let v=lo;v<=hi;v+=step){ const y=Math.round(Y(v))+.5; g.beginPath(); g.moveTo(L,y); g.lineTo(R,y); g.stroke(); g.fillText(v,L-5,y); }
+  g.textAlign='center'; g.textBaseline='top';
+  for(let s=Math.ceil(tStart);s<=tEnd;s+=2){ g.fillText(s+'s',X(s),B+5); }
+  for(const [k,col] of [[3,'--x'],[4,'--y'],[5,'--z']]){
+    g.strokeStyle=css(col); g.lineWidth=1.4; g.beginPath(); let first=true;
+    for(const h of hist){ if(h[0]<tStart||h[3]===undefined) continue; const px=X(h[0]),py=Y(h[k]); first?g.moveTo(px,py):g.lineTo(px,py); first=false; }
+    g.stroke();
+  }
+  if(!last){ g.fillStyle=css('--muted'); g.font='14px system-ui,sans-serif'; g.textAlign='center'; g.textBaseline='middle'; g.fillText('連接接收端 micro:bit 後，這裡會即時畫出 x、y、z',W/2,H/2); }
 }
 requestAnimationFrame(drawLive);
 window.addEventListener('resize',()=>dirty=true);
 
 /* ---------- sources ---------- */
-function begin(kind){ live.reset(); hist=[]; rows=[]; arr=[]; last=null; t0dev=null; tArrive0=null; lineBuf=''; dirty=true; setRunning(true); }
+function begin(kind){ live.reset(); hist=[]; rows=[]; arr=[]; last=null; t0dev=null; tArrive0=null; lineBuf=''; pid=null; lastSeq=null; lost=0; got=0; dirty=true; setRunning(true); }
+$('lvRestart').onclick=()=>{ rows=[]; lost=0; got=0; $('lvRec').textContent='已清掉，重新開始錄'; };
 async function stop(){
   const s=src; src=null; setRunning(false);
   if(s){ try{ await s.stop(); }catch(e){} }
@@ -992,7 +1081,10 @@ $('lvSim').onclick=()=>{
 };
 
 /* ---------- hand-off to the file analysis ---------- */
-function rowsCsv(){ return 'Time (seconds),x,y,z\n'+rows.map(r=>[r[0].toFixed(3),Math.round(r[1]),Math.round(r[2]),Math.round(r[3])].join(',')).join('\n')+'\n'; }
+function rowsCsv(){
+  const t0=rows.length?rows[0][0]:0, withSeq=rows.some(r=>r.length>4);
+  return 'Time (seconds),x,y,z'+(withSeq?',seq,paddle':'')+'\n'+rows.map(r=>[(r[0]-t0).toFixed(3),Math.round(r[1]),Math.round(r[2]),Math.round(r[3])].concat(withSeq?[r[4]??'',r[5]!==undefined?'P'+r[5]:'']:[]).join(',')).join('\n')+'\n';
+}
 $('lvToAnalyze').onclick=()=>{ if(rows.length<20){ status('還沒有足夠的資料'); return; } S.load(rowsCsv(),'即時錄到的資料'); document.querySelectorAll('section.card')[1].scrollIntoView({behavior:'smooth'}); };
 $('lvSave').onclick=()=>{ if(!rows.length) return; const b=new Blob([rowsCsv()],{type:'text/csv'}); const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download='microbit-live-'+new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')+'.csv'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000); };
 
