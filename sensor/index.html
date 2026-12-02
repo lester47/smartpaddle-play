@@ -1137,7 +1137,7 @@ $('lvClear').onclick=()=>{ counts={L:0,R:0,X:0}; live.strokes=[]; updCounts(); c
 $('lvSerial').onclick=async()=>{
   if(!('serial' in navigator)){ status('這個瀏覽器不支援 USB 序列埠，請用電腦版 Chrome 或 Edge'); return; }
   let port;
-  try{ port=await navigator.serial.requestPort(); await port.open({baudRate:115200}); }
+  try{ port=await navigator.serial.requestPort(); await port.open({baudRate:115200,bufferSize:65536}); }
   catch(e){ status(e.name==='NotFoundError'?'沒有選擇序列埠':'無法開啟序列埠：'+e.message+'（如果 MakeCode 網頁正在連著 micro:bit，請先關掉它）'); return; }
   begin('serial'); status('USB 已連接，接收中…');
   const dec=new TextDecoderStream(); const closed=port.readable.pipeTo(dec.writable).catch(()=>{}); const reader=dec.readable.getReader();
