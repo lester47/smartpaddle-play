@@ -84,6 +84,13 @@ pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:
 .gauge .needle{position:absolute;top:2px;bottom:2px;width:8px;margin-left:-4px;border-radius:4px;background:var(--theta);left:50%;transition:left .08s linear}
 .gl{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-top:3px}
 .ext{border:1px solid var(--right);background:var(--rightbg);border-radius:8px;padding:8px 12px;margin:6px 0;font-size:14px}.ext ol{margin:4px 0 0;padding-left:20px}
+.mlnames input{width:80px;font:inherit;padding:3px 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+.mlclass{border-top:1px solid var(--line);padding:8px 0}
+.mlgrid{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;max-height:260px;overflow-y:auto}
+.mlthumb{position:relative;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+.mlthumb.new{border-color:var(--accent)}
+.mldel{position:absolute;top:1px;right:1px;padding:0 6px;font-size:13px;line-height:18px;border-radius:5px;opacity:.85}
+td select{font:inherit;font-size:13px;padding:2px 4px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
 .prog{margin-top:12px}.prog .row{justify-content:space-between}.prog p{margin:4px 0}.prog pre{margin:6px 0 0}
 </style>
 </head>
@@ -278,15 +285,52 @@ loops.everyInterval(50, function () {
   <h2>4. 每一下的明細</h2>
   <div class="tablewrap">
     <table>
-      <thead><tr><th>#</th><th>結果</th><th>開始 (s)</th><th>時間長 (s)</th><th>最大力量 (mg)</th><th>左傾 %</th><th>右傾 %</th><th>原因</th></tr></thead>
-      <tbody id="tbody"><tr><td colspan="8" class="empty">還沒有資料。請上傳檔案或按「載入範例資料」。</td></tr></tbody>
+      <thead><tr><th>#</th><th>結果</th><th>開始 (s)</th><th>時間長 (s)</th><th>最大力量 (mg)</th><th>左傾 %</th><th>右傾 %</th><th>原因</th><th>訓練資料</th></tr></thead>
+      <tbody id="tbody"><tr><td colspan="9" class="empty">還沒有資料。請上傳檔案或按「載入範例資料」。</td></tr></tbody>
     </table>
   </div>
   <div class="row" style="margin-top:10px"><button id="export">下載判斷結果 CSV</button></div>
 </section>
 
+<section class="card" id="mlCard">
+  <h2>5. 做成 CreateAI 訓練資料（不用在 CreateAI 裡一段一段錄）</h2>
+  <p style="margin-top:0">用 USB 連續錄一段（左、右、左、右…至少 20 下），載入後每一下會自動切成一段 1 秒的樣本，左右用槳桿傾斜自動判斷。可在上面表格最右欄改成「收：左槳／收：右槳／不收」，加入後也可在下面逐段刪掉。休息和其他各錄一個檔，整段切成 1 秒一段。最後下載一個檔案，到 CreateAI 匯入就能訓練。</p>
+  <div class="row">
+    <label>這個檔案是
+      <select id="mlKind"><option value="auto">划槳（左右自動判斷）</option><option value="rest">全部是「休息」</option><option value="other">全部是「其他」</option></select></label>
+    <label>每一下取
+      <select id="mlShift"><option value="1">1 段（置中）</option><option value="3">3 段（置中、前後各移 0.12 秒）</option></select></label>
+    <button id="mlAdd" class="primary">把這個檔案加入訓練資料</button>
+  </div>
+  <p class="hint" id="mlAddInfo" style="margin:6px 0 0"></p>
+  <div class="row mlnames" style="margin-top:10px">
+    <span class="hint">CreateAI 動作名稱（要和程式裡的一樣）</span>
+    <label>左 <input id="mlNameL" value="左槳"></label><label>右 <input id="mlNameR" value="右槳"></label>
+    <label>休息 <input id="mlNameRest" value="休息"></label><label>其他 <input id="mlNameOther" value="其他"></label>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <label class="btn">合併原本的 CreateAI 資料（.hex 或 .json）<input id="mlOld" type="file" accept=".hex,.json" hidden></label>
+    <span class="hint" id="mlOldInfo"></span>
+  </div>
+  <div id="mlBasket" style="margin-top:12px"></div>
+  <div class="row" style="margin-top:12px">
+    <button id="mlDownload" class="primary">下載 CreateAI 資料檔（.json）</button>
+    <button id="mlClear">清空訓練資料</button>
+    <span class="hint" id="mlDlInfo"></span>
+  </div>
+  <details style="margin-top:12px">
+    <summary>到 CreateAI 匯入、訓練的步驟</summary>
+    <ol style="padding-left:20px">
+      <li>打開 <a href="https://createai.microbit.org/" target="_blank" rel="noopener">createai.microbit.org</a>，開啟你原本的專案（或把原本的 .hex 拖進去），這樣程式會保留。</li>
+      <li>在「資料樣本」頁，按右上的 <b>⋯</b> 選單 → <b>匯入資料樣本</b>，選剛剛下載的 .json。CreateAI 會用這個檔<b>取代</b>全部樣本，所以原本的樣本要先用上面的「合併原本的 CreateAI 資料」放進來。</li>
+      <li>按 <b>訓練模型</b>，在「測試模型」頁實際划幾下看看，再按 <b>編輯程式</b> → 下載 .hex 燒進 micro:bit。</li>
+    </ol>
+    <p class="hint">格式和 CreateAI 自己錄的一樣：每段 1 秒、50 筆（每 20 毫秒一筆）、單位 g。micro:bit 執行模型時加速度計是 ±2g，所以超過 2g 的數值會截在 2.04g，和 CreateAI 錄到的一致。建議用方法 B（USB，每秒 50 筆）錄；方法 C 藍牙只有每秒 20 筆，會補成 50 筆，細節會少一點。</p>
+  </details>
+</section>
+
 <section class="card">
-  <h2>5. 判斷參數（可調整，改了立即重算）</h2>
+  <h2>6. 判斷參數（可調整，改了立即重算）</h2>
   <div class="params">
     <label>開始划槳：F 大於 (mg)<input type="number" id="pF" value="300" step="10"></label>
     <label>最大力量至少 (mg)<input type="number" id="pPeak" value="500" step="10"></label>
@@ -571,7 +615,8 @@ function draw(){
       if(s.t1<view[0]||s.t0>view[1]) return;
       const x=(X(s.t0)+X(s.t1))/2; if(x<PAD.l||x>R) return;
       g.fillStyle = s.cls==='L'?css('--left'):s.cls==='R'?css('--right'):css('--bad');
-      if(X(s.t1)-X(s.t0) > 10 || (view[1]-view[0])<30) g.fillText(s.cls==='L'?'左':s.cls==='R'?'右':'✕',x,PAD.t+2);
+      if(X(s.t1)-X(s.t0) > 10 || (view[1]-view[0])<30){ g.fillText(s.cls==='L'?'左':s.cls==='R'?'右':'✕',x,PAD.t+2);
+        const ml=mlLab(s); g.font='11px system-ui,sans-serif'; g.fillStyle= ml==='L'?css('--left'):ml==='R'?css('--right'):css('--bad'); g.fillText(ml==='N'?'不收':'收'+(ml==='L'?'左':'右'),x,PAD.t+18); g.font='bold 12px system-ui,sans-serif'; }
     });
     c2._map={X,w,h};
   }
@@ -587,6 +632,8 @@ function bands(g,X,h){
 }
 
 /* ---------- table & stats ---------- */
+function mlLab(v){ const o=raw&&raw.mlLab&&raw.mlLab[v.i0]; return o||(v.cls==='X'?'N':v.cls); }
+function mlCell(v){ const l=mlLab(v); return `<select class="mlsel" data-i0="${v.i0}"><option value="L"${l==='L'?' selected':''}>收：左槳</option><option value="R"${l==='R'?' selected':''}>收：右槳</option><option value="N"${l==='N'?' selected':''}>不收</option></select>`; }
 function render(){
   const s=res.strokes;
   const nL=s.filter(v=>v.cls==='L').length, nR=s.filter(v=>v.cls==='R').length, nX=s.length-nL-nR;
@@ -598,10 +645,11 @@ function render(){
   const parts=Object.entries(rc).sort((a,b)=>b[1]-a[1]).map(([k,v])=>k+' '+v+' 次');
   $('reasonSummary').textContent = s.length? ('無效原因：'+(parts.length?parts.join('、'):'無') + '。資料共 '+raw.t.length+' 筆、'+raw.t[raw.t.length-1].toFixed(1)+' 秒，約 '+Math.round((raw.t.length-1)/raw.t[raw.t.length-1])+' Hz。') : '沒有偵測到任何一下。可以試著把「開始划槳」門檻調低。';
   const tb=$('tbody');
-  if(!s.length){ tb.innerHTML='<tr><td colspan="8" class="empty">沒有偵測到划槳動作。</td></tr>'; return; }
-  tb.innerHTML=s.map((v,i)=>`<tr data-i="${i}" class="${i===selected?'sel':''}"><td>${i+1}</td><td><span class="tag ${v.cls}">${v.cls==='L'?'有效左槳':v.cls==='R'?'有效右槳':'無效'}</span></td><td>${v.t0.toFixed(2)}</td><td>${v.dur.toFixed(2)}</td><td>${Math.round(v.peak)}</td><td>${Math.round(v.Lp)}</td><td>${Math.round(v.Rp)}</td><td>${v.reasons.join('、')||'—'}${v.cut?'（資料結束時還在划）':''}</td></tr>`).join('');
+  if(!s.length){ tb.innerHTML='<tr><td colspan="9" class="empty">沒有偵測到划槳動作。</td></tr>'; return; }
+  tb.innerHTML=s.map((v,i)=>`<tr data-i="${i}" class="${i===selected?'sel':''}"><td>${i+1}</td><td><span class="tag ${v.cls}">${v.cls==='L'?'有效左槳':v.cls==='R'?'有效右槳':'無效'}</span></td><td>${v.t0.toFixed(2)}</td><td>${v.dur.toFixed(2)}</td><td>${Math.round(v.peak)}</td><td>${Math.round(v.Lp)}</td><td>${Math.round(v.Rp)}</td><td>${v.reasons.join('、')||'—'}${v.cut?'（資料結束時還在划）':''}</td><td>${mlCell(v)}</td></tr>`).join('');
 }
 $('tbody').addEventListener('click',e=>{
+  if(e.target.closest('select')) return;
   const tr=e.target.closest('tr[data-i]'); if(!tr) return;
   selected=+tr.dataset.i; const s=res.strokes[selected];
   const span=Math.min(raw.t[raw.t.length-1], Math.max(6, view[1]-view[0] > 20 ? 8 : view[1]-view[0]));
@@ -737,7 +785,7 @@ $('export').onclick=()=>{
 };
 let rz; window.addEventListener('resize',()=>{ clearTimeout(rz); rz=setTimeout(draw,100); });
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',draw);
-window.__sensor={parse,analyze,getP,makeDemo,load,get res(){return res;}};
+window.__sensor={parse,analyze,getP,makeDemo,load,render,draw,mlLab,get res(){return res;},get raw(){return raw;}};
 draw();
 })();
 </script>
@@ -952,6 +1000,245 @@ const sup=[]; if(!('serial' in navigator)) sup.push('USB 序列埠'); if(!naviga
 $('lvSupport').textContent= sup.length? ('這個瀏覽器不支援 '+sup.join('、')+'。即時連接請用電腦版 Chrome 或 Edge（藍牙也可用 Android 版 Chrome）；iPhone / iPad 只能用「模擬串流」或上傳檔案。') : '用 USB 線接 micro:bit 後按「連接 USB」，或用藍牙。';
 
 window.__live={Live,feedText,get live(){return live;},get counts(){return counts;},judge};
+})();
+</script>
+<script>
+/* minimal LZMA ("alone" .lzma) decoder, after Igor Pavlov's public-domain LzmaSpec */
+function lzmaDecode(b){
+  let p=0; const d=b[p++]; const lc=d%9, lp=((d/9)|0)%5, pb=(d/45)|0;
+  p+=4; let size=0, unk=true; for(let i=0;i<8;i++) if(b[p+i]!==255) unk=false;
+  if(!unk) for(let i=7;i>=0;i--) size=size*256+b[p+i];
+  p+=8;
+  let out=new Uint8Array(unk?Math.max(1024,b.length*8):size), op=0;
+  const grow=()=>{ const n=new Uint8Array(out.length*2); n.set(out); out=n; };
+  let range=0xFFFFFFFF, code=0; p++; for(let i=0;i<4;i++) code=code*256+b[p++];
+  const P=n=>new Uint16Array(n).fill(1024);
+  const norm=()=>{ if(range<16777216){ range*=256; code=code*256+(b[p++]|0); } };
+  const bit=(pr,i)=>{ const v=pr[i], bound=Math.floor(range/2048)*v; let r;
+    if(code<bound){ range=bound; pr[i]=v+((2048-v)>>5); r=0; } else { range-=bound; code-=bound; pr[i]=v-(v>>5); r=1; }
+    norm(); return r; };
+  const direct=n=>{ let r=0; while(n--){ range=Math.floor(range/2); let t=0; if(code>=range){ code-=range; t=1; } r=r*2+t; norm(); } return r; };
+  const tree=(pr,off,bits)=>{ let m=1; for(let i=0;i<bits;i++) m=(m<<1)+bit(pr,off+m); return m-(1<<bits); };
+  const rtree=(pr,off,bits)=>{ let m=1,s=0; for(let i=0;i<bits;i++){ const t=bit(pr,off+m); m=(m<<1)+t; s|=t<<i; } return s; };
+  const lit=P(0x300<<(lc+lp)), isMatch=P(192), isRep=P(12), g0=P(12), g1=P(12), g2=P(12), rep0L=P(192);
+  const mkLen=()=>({c:P(2),low:P(128),mid:P(128),high:P(256)}), LD=mkLen(), RD=mkLen();
+  const decLen=(L,ps)=> !bit(L.c,0)? tree(L.low,ps*8,3) : !bit(L.c,1)? 8+tree(L.mid,ps*8,3) : 16+tree(L.high,0,8);
+  const slot=P(256), posD=P(115), align=P(16);
+  let state=0, r0=0, r1=0, r2=0, r3=0; const pbm=(1<<pb)-1, lpm=(1<<lp)-1;
+  while(unk || op<size){
+    const ps=op&pbm;
+    if(!bit(isMatch,(state<<4)+ps)){
+      const prev=op?out[op-1]:0, base=0x300*(((op&lpm)<<lc)+(prev>>(8-lc)));
+      let s=1;
+      if(state>=7){ let mb=out[op-r0-1]; do{ const mbit=(mb>>7)&1; mb<<=1; const bt=bit(lit,base+((1+mbit)<<8)+s); s=(s<<1)|bt; if(mbit!==bt) break; }while(s<0x100); }
+      while(s<0x100) s=(s<<1)|bit(lit,base+s);
+      if(op>=out.length) grow(); out[op++]=s&255;
+      state= state<4?0: state<10? state-3: state-6; continue;
+    }
+    let len;
+    if(bit(isRep,state)){
+      if(!op) throw new Error('LZMA data error');
+      if(!bit(g0,state)){
+        if(!bit(rep0L,(state<<4)+ps)){ state= state<7?9:11; if(op>=out.length) grow(); out[op]=out[op-r0-1]; op++; continue; }
+      } else {
+        let dist; if(!bit(g1,state)) dist=r1; else { if(!bit(g2,state)) dist=r2; else { dist=r3; r3=r2; } r2=r1; }
+        r1=r0; r0=dist;
+      }
+      len=decLen(RD,ps); state= state<7?8:11;
+    } else {
+      r3=r2; r2=r1; r1=r0;
+      len=decLen(LD,ps); state= state<7?7:10;
+      const sl=tree(slot,Math.min(len,3)*64,6); let dist;
+      if(sl<4) dist=sl;
+      else { const nd=(sl>>1)-1; dist=(2+(sl&1))*Math.pow(2,nd);
+        if(sl<14) dist+=rtree(posD,dist-sl,nd); else dist+=direct(nd-4)*16+rtree(align,0,4); }
+      if(dist===0xFFFFFFFF) break;
+      r0=dist;
+      if(r0>=op) throw new Error('LZMA data error');
+    }
+    len+=2;
+    for(let i=0;i<len && (unk||op<size);i++){ if(op>=out.length) grow(); out[op]=out[op-r0-1]; op++; }
+  }
+  return out.subarray(0,op);
+}
+/* MakeCode .hex → project files (main.ts, dataset.json …) */
+function makecodeFilesFromHex(text){
+  const parts=[]; let total=0;
+  for(const line of text.split(/\r?\n/)){
+    if(line[0]!==':') continue;
+    const n=parseInt(line.substr(1,2),16), t=parseInt(line.substr(7,2),16);
+    if(t!==0 && t!==0x0D && t!==0x0E) continue;
+    const a=new Uint8Array(n); for(let i=0;i<n;i++) a[i]=parseInt(line.substr(9+2*i,2),16);
+    parts.push(a); total+=n;
+  }
+  const all=new Uint8Array(total); let o=0; for(const a of parts){ all.set(a,o); o+=a.length; }
+  const magic=[0x41,0x14,0x0E,0x2F,0xB8,0x2F,0xA2,0xBB];
+  let at=-1; outer: for(let i=0;i<all.length-16;i++){ for(let k=0;k<8;k++) if(all[i+k]!==magic[k]) continue outer; at=i; break; }
+  if(at<0) throw new Error('這個 .hex 裡找不到 MakeCode 專案');
+  const jl=all[at+8]|all[at+9]<<8, tl=(all[at+10]|all[at+11]<<8|all[at+12]<<16)+all[at+13]*16777216;
+  const meta=JSON.parse(new TextDecoder().decode(all.subarray(at+16,at+16+jl)));
+  if(meta.compression && meta.compression!=='LZMA') throw new Error('不支援的壓縮格式 '+meta.compression);
+  const s=new TextDecoder().decode(lzmaDecode(all.subarray(at+16+jl,at+16+jl+tl)));
+  for(let i=s.indexOf('}{'); i>=0; i=s.indexOf('}{',i+1)){
+    let hdr; try{ hdr=JSON.parse(s.slice(0,i+1)); }catch(e){ continue; }
+    return {header:hdr, files:JSON.parse(s.slice(i+1))};
+  }
+  throw new Error('專案內容讀不出來');
+}
+(function(){
+'use strict';
+const S=window.__sensor, $=id=>document.getElementById(id);
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const N=50, DT=0.02, GMAX=2.04;       // CreateAI: 50 samples every 20 ms = 1 s, in g, accelerometer ±2g
+const ICONS=['House','Duck','Tortoise','StickFigure','Ghost','Giraffe','Umbrella','Cow','EighthNote','Pitchfork'];
+const KEY='smartpaddle-createai-basket-v1';
+let basket=[];   // [{name, icon, recs:[{data:{x,y,z}, src:'old'|'new', from, createdAt}]}]
+const uuid=()=> (crypto.randomUUID? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return (c==='x'?r:(r&3|8)).toString(16);}));
+function save(){ try{ localStorage.setItem(KEY,JSON.stringify(basket)); }catch(e){} }
+try{ const v=JSON.parse(localStorage.getItem(KEY)||'[]'); if(Array.isArray(v)) basket=v; }catch(e){}
+function cls(name){
+  let c=basket.find(b=>b.name===name);
+  if(!c){ const used=basket.map(b=>b.icon); c={name,icon:ICONS.find(i=>!used.includes(i))||'Heart',recs:[]}; basket.push(c); }
+  return c;
+}
+const names=()=>({L:$('mlNameL').value.trim()||'左槳',R:$('mlNameR').value.trim()||'右槳',rest:$('mlNameRest').value.trim()||'休息',other:$('mlNameOther').value.trim()||'其他'});
+
+/* 1-second window of 50 samples starting at t0, linearly interpolated from the raw data (mg → g) */
+function windowAt(raw,t0){
+  const t=raw.t, n=t.length; if(t0<t[0]-1e-6 || t0+(N-1)*DT>t[n-1]+1e-6) return null;
+  const out={x:[],y:[],z:[]}; let j=0;
+  for(let k=0;k<N;k++){
+    const tt=t0+k*DT; while(j<n-2 && t[j+1]<tt) j++;
+    const a=Math.max(0,Math.min(1,(tt-t[j])/((t[j+1]-t[j])||1)));
+    for(const ax of ['x','y','z']){ const v=(raw[ax][j]+(raw[ax][j+1]-raw[ax][j])*a)/1000; out[ax].push(+Math.max(-GMAX,Math.min(GMAX,v)).toFixed(3)); }
+  }
+  return out;
+}
+function segments(){
+  const raw=S.raw, res=S.res; if(!raw||!res) return null;
+  const kind=$('mlKind').value, nm=names(), segs=[];
+  if(kind==='auto'){
+    const shifts= $('mlShift').value==='3'? [-0.12,0,0.12] : [0];
+    for(const s of res.strokes){
+      const lab=S.mlLab(s); if(lab==='N') continue;
+      const c=(s.t0+s.t1)/2;
+      for(const sh of shifts){ const w=windowAt(raw,c+sh-(N-1)*DT/2); if(w) segs.push({name:lab==='L'?nm.L:nm.R,data:w,t:c+sh}); }
+    }
+  } else {
+    const T=raw.t[raw.t.length-1], name=kind==='rest'?nm.rest:nm.other;
+    for(let t0=raw.t[0]+0.5; t0+1<=T-0.5+1e-9; t0+=1){ const w=windowAt(raw,t0); if(w) segs.push({name,data:w,t:t0+0.5}); }
+  }
+  return segs;
+}
+function preview(){
+  const segs=segments(), info=$('mlAddInfo');
+  if(!segs){ info.textContent='先在「1. 載入資料」載入一個檔案（或用即時模式錄完按「把錄到的資料送到下方分析」）。'; return; }
+  const cnt={}; segs.forEach(s=>cnt[s.name]=(cnt[s.name]||0)+1);
+  const raw=S.raw, hz=Math.round((raw.t.length-1)/raw.t[raw.t.length-1]);
+  info.innerHTML='這個檔案（'+(raw.name||'')+'）可以切出 '+(Object.entries(cnt).map(([k,v])=>k+' '+v+' 段').join('、')||'0 段')+'。'
+    +(hz<40?' <span class="warn">取樣率約 '+hz+' Hz，比 CreateAI 的 50 Hz 低，會用內插補齊。</span>':'')
+    +(raw.mlAdded?' <span class="warn">這個檔案已經加過一次了。</span>':'');
+}
+$('mlAdd').onclick=()=>{
+  const segs=segments(); if(!segs){ preview(); return; }
+  if(!segs.length){ $('mlAddInfo').textContent='沒有可以加入的段落：表格裡的每一下都是「不收」，或資料太短（休息／其他至少要 2 秒）。'; return; }
+  const now=Date.now();
+  segs.forEach((s,i)=>cls(s.name).recs.push({data:s.data,src:'new',from:(S.raw.name||'')+' @'+s.t.toFixed(1)+'s',createdAt:now+i}));
+  S.raw.mlAdded=true; save(); drawBasket(); preview();
+  $('mlAddInfo').textContent='已加入 '+segs.length+' 段。可以再載入下一個檔案繼續加。';
+};
+
+/* existing CreateAI samples from a .json (data samples) or a MakeCode/CreateAI .hex */
+function addOld(actions,from){
+  let n=0;
+  for(const a of actions){
+    if(!a||typeof a.name!=='string'||!Array.isArray(a.recordings)) continue;
+    const c=cls(a.name);
+    if(a.icon && c.icon!==a.icon){ const o=basket.find(x=>x!==c&&x.icon===a.icon); if(o) o.icon=c.icon; c.icon=a.icon; }
+    for(const r of a.recordings){ const d=r&&r.data; if(!d||!Array.isArray(d.x)||!Array.isArray(d.y)||!Array.isArray(d.z)) continue;
+      c.recs.push({data:{x:d.x,y:d.y,z:d.z},src:'old',from,createdAt:r.createdAt||r.ID||Date.now()}); n++; }
+  }
+  return n;
+}
+$('mlOld').onchange=e=>{
+  const f=e.target.files[0]; if(!f) return; e.target.value='';
+  const r=new FileReader();
+  r.onload=()=>{
+    try{
+      let actions;
+      if(/\.hex$/i.test(f.name)){
+        const proj=makecodeFilesFromHex(r.result);
+        if(!proj.files['dataset.json']) throw new Error('這個 .hex 不是 CreateAI 做的（沒有 dataset.json）');
+        actions=JSON.parse(proj.files['dataset.json']).data;
+      } else {
+        const j=JSON.parse(r.result); actions=Array.isArray(j)?j:(j&&Array.isArray(j.data)?j.data:null);
+      }
+      if(!Array.isArray(actions)) throw new Error('看不懂這個檔案的格式');
+      if(basket.some(b=>b.recs.some(x=>x.from===f.name)) && !confirm('「'+f.name+'」已經合併過了，還要再加一次嗎？')) return;
+      const n=addOld(actions,f.name); save(); drawBasket();
+      $('mlOldInfo').textContent='從 '+f.name+' 加入 '+n+' 段原有樣本（'+actions.map(a=>a.name+' '+(a.recordings||[]).length).join('、')+'）。';
+    }catch(err){ $('mlOldInfo').innerHTML='<span class="warn">讀取失敗：'+err.message+'</span>'; }
+  };
+  r.readAsText(f);
+};
+
+/* basket view: one row of thumbnails per action, × to delete */
+function thumb(c,d){
+  const dpr=window.devicePixelRatio||1, W=92, H=46; c.width=W*dpr; c.height=H*dpr; c.style.width=W+'px'; c.style.height=H+'px';
+  const g=c.getContext('2d'); g.setTransform(dpr,0,0,dpr,0,0); g.fillStyle=css('--card'); g.fillRect(0,0,W,H);
+  g.strokeStyle=css('--grid'); g.beginPath(); g.moveTo(0,H/2+.5); g.lineTo(W,H/2+.5); g.stroke();
+  for(const [ax,col] of [['x','--x'],['y','--y'],['z','--z']]){
+    const a=d[ax]; g.strokeStyle=css(col); g.lineWidth=1.2; g.beginPath();
+    a.forEach((v,i)=>{ const px=2+i/(a.length-1)*(W-4), py=H/2-v/2.2*(H/2-2); i?g.lineTo(px,py):g.moveTo(px,py); }); g.stroke();
+  }
+}
+function drawBasket(){
+  const el=$('mlBasket');
+  basket=basket.filter(b=>b.recs.length);
+  const nm=names(), order=[nm.L,nm.R,nm.rest,nm.other], rank=n=>{ const i=order.indexOf(n); return i<0?99:i; };
+  basket.sort((p,q)=>rank(p.name)-rank(q.name));
+  if(!basket.length){ el.innerHTML='<p class="empty" style="padding:12px">訓練資料還是空的。</p>'; $('mlDlInfo').textContent=''; return; }
+  el.innerHTML=basket.map((b,bi)=>{
+    const nOld=b.recs.filter(r=>r.src==='old').length, nNew=b.recs.length-nOld;
+    return `<div class="mlclass"><div class="row" style="justify-content:space-between"><b>${esc(b.name)}　${b.recs.length} 段</b><span class="hint">原有 ${nOld}、新加 ${nNew}${b.recs.length<3?'　<span class="warn">CreateAI 每個動作至少要 3 段</span>':''}</span></div>
+      <div class="mlgrid">${b.recs.map((r,ri)=>`<div class="mlthumb ${r.src}" title="${esc(r.from||'')}"><canvas data-b="${bi}" data-r="${ri}"></canvas><button class="mldel" data-b="${bi}" data-r="${ri}" aria-label="刪除這段">×</button></div>`).join('')}</div></div>`;
+  }).join('');
+  el.querySelectorAll('canvas').forEach(c=>thumb(c,basket[+c.dataset.b].recs[+c.dataset.r].data));
+  const tot=basket.reduce((s,b)=>s+b.recs.length,0);
+  $('mlDlInfo').textContent='共 '+basket.length+' 個動作、'+tot+' 段。';
+}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+$('mlBasket').addEventListener('click',e=>{
+  const b=e.target.closest('.mldel'); if(!b) return;
+  basket[+b.dataset.b].recs.splice(+b.dataset.r,1); save(); drawBasket();
+});
+$('mlClear').onclick=()=>{ if(basket.length && !confirm('確定清空全部訓練資料？')) return; basket=[]; save(); drawBasket(); if(S.raw) S.raw.mlAdded=false; preview(); };
+function exportJson(){
+  return basket.filter(b=>b.recs.length).map(b=>({
+    name:b.name, id:uuid(), icon:b.icon, createdAt:Math.min(...b.recs.map(r=>r.createdAt||Date.now())),
+    recordings:b.recs.map(r=>({id:uuid(),data:r.data,createdAt:r.createdAt||Date.now()}))
+  }));
+}
+$('mlDownload').onclick=()=>{
+  const data=exportJson(); if(!data.length){ $('mlDlInfo').textContent='訓練資料是空的。'; return; }
+  const few=data.filter(a=>a.recordings.length<3).map(a=>a.name);
+  if(few.length && !confirm(few.join('、')+' 少於 3 段，CreateAI 會不能訓練。還是要下載嗎？')) return;
+  const blob=new Blob([JSON.stringify(data,null,1)],{type:'application/json'}); const a=document.createElement('a'); a.href=URL.createObjectURL(blob);
+  a.download='paddle-createai-data-samples.json'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+
+/* table "訓練資料" column */
+$('tbody').addEventListener('change',e=>{
+  const sel=e.target.closest('select.mlsel'); if(!sel||!S.raw) return;
+  (S.raw.mlLab=S.raw.mlLab||{})[sel.dataset.i0]=sel.value; S.draw(); preview();
+});
+// refresh the preview whenever the file analysis re-renders
+const tb=$('tbody'); new MutationObserver(()=>preview()).observe(tb,{childList:true});
+['mlKind','mlShift','mlNameL','mlNameR','mlNameRest','mlNameOther'].forEach(id=>$(id).addEventListener('input',preview));
+let rz; window.addEventListener('resize',()=>{ clearTimeout(rz); rz=setTimeout(drawBasket,150); });
+matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change',drawBasket);
+drawBasket(); preview();
+window.__ml={windowAt,segments,exportJson,addOld,get basket(){return basket;},lzmaDecode,makecodeFilesFromHex};
 })();
 </script>
 <script>
