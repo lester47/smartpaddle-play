@@ -6,7 +6,7 @@
 (function(root){
 'use strict';
 const DEF={CTh:10,Re:3,Peak:500,Tau:0.3,Win:0.2,Axis:'x',Flip:false,Early:true,MinGap:0.25,
-  Back:12,BackFrac:0.5,Quiet:250,CalT:0.4,BaseTau:4,BaseMax:15};
+  Back:12,BackFrac:0.5,CenterTau:2,CenterMax:35,Quiet:250,CalT:0.4,BaseTau:4,BaseMax:15};
 /* v2 (2026-12-03): θ is measured from the paddle's own resting angle (calibrated when the paddle starts sending,
    then slowly while it is held still), and a stroke also ends once the tilt is back below BackFrac (50%) of its
    steepest tilt — it no longer has to come back exactly level. A new stroke on the same side then needs
@@ -49,7 +49,14 @@ class Detector{
     if(t-this.tg<P.Tau){ this.th=raw-(this.base??0); return null; }            // let the tilt filter settle
     // resting angle: first quiet CalT seconds, then a slow follow while the paddle is held still
     const quiet=F<P.Quiet && !this.ex;
-    if(this.base===null){
+    if(P.CenterTau>0){
+      // v3 (2026-12-03): the centre follows the paddle's average tilt over the last ~CenterTau s, paddling or not.
+      // Lester's game run swung between about +35° (right) and 0° (left), i.e. centred near +15°, so many
+      // left strokes never reached -10° (49 L vs 76 R). Measured from the moving centre: 75 L / 77 R.
+      const dt=t-(this.lq??t);
+      if(this.base===null) this.base=raw; else this.base+=Math.min(1,dt/P.CenterTau)*(raw-this.base);
+      this.base=Math.max(-P.CenterMax,Math.min(P.CenterMax,this.base));
+    } else if(this.base===null){
       if(quiet){ if(this.calT===null) this.calT=t; this.calS+=raw; this.calN++;
         if(t-this.calT>=P.CalT){ const m=this.calS/this.calN; this.base=Math.abs(m)<=P.BaseMax?m:0; } }
       else { this.calT=null; this.calS=0; this.calN=0; }
