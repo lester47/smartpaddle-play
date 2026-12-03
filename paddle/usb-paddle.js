@@ -35,10 +35,6 @@ const css=`
 #spPadHelp ol{margin:6px 0;padding-left:20px}
 #spPadBig{position:fixed;z-index:59;left:25%;top:40%;transform:translate(-50%,-50%);font:800 64px/1 system-ui,sans-serif;color:#fff;text-shadow:0 2px 12px rgba(0,0,0,.6);pointer-events:none;opacity:0;transition:opacity .25s}
 #spPadBig.show{opacity:1}
-.d-gauge.d-force .vl{stroke:#4fd1b5;transition:stroke-dasharray .2s}
-.d-gauge.d-force.hi .vl{stroke:#ff9a4a}.d-gauge.d-force.hi b{color:#ffb27a}
-.d-gauge.d-force.lo .vl{stroke:#7d8f99}.d-gauge.d-force.lo b{color:#9fb2bf}
-.d-gauge.d-force.old{opacity:.5}
 #spPadBig.ask{top:24%;font:800 34px/1.35 system-ui,"PingFang TC","Microsoft JhengHei",sans-serif;text-align:center;white-space:nowrap}
 `;
 const st=document.createElement('style'); st.textContent=css; document.head.appendChild(st);
@@ -94,28 +90,7 @@ state.askA=()=>{ waitA=true; clearTimeout(bigT);
   big.classList.add('ask','show'); };
 setInterval(()=>{ if(waitA && (phase()!=='IDLE' || !state.connected)){ waitA=false; big.classList.remove('show'); } },200);
 
-/* ---------- 力度 on the in-game dashboard (Lester 2026-12-03) ----------
-   One extra cell in each player's dashboard panel, under 划槳頻率: the last real-paddle stroke's strength
-   (0–100, 65 = keyboard). Shown only while a USB paddle is connected; re-added if the game redraws the panel. */
-const CIRC=2*Math.PI*30, ARC=CIRC*0.75;
-function dashForce(){
-  for(const id of [1,2]){
-    const pn=document.querySelector('.d-panel.p'+id); if(!pn) continue;
-    let el=pn.querySelector('.d-force');
-    const comp=id===2 && window.__dual && window.__dual.gameMode==='solo';     // computer lane: no paddle
-    if(!state.connected||comp){ if(el) el.remove(); continue; }
-    if(!el){ el=document.createElement('div'); el.className='d-m d-gauge d-force';      // same round gauge as 船速／划槳頻率
-      el.innerHTML=`<svg viewBox="0 0 76 76" aria-hidden="true"><circle cx="38" cy="38" r="30" class="tr" stroke-dasharray="${ARC} ${CIRC}" transform="rotate(135 38 38)"></circle>`+
-        `<circle cx="38" cy="38" r="30" class="vl" stroke-dasharray="0 ${CIRC}" transform="rotate(135 38 38)"></circle></svg><b>--</b><i>/ 100</i><s>力度</s>`;
-      const before=pn.querySelector('.d-pending'); if(before) pn.insertBefore(el,before); else pn.appendChild(el); }
-    const v=state.force[id], has=v!=null, stale=has && !(stream.p[id] && performance.now()-stream.p[id].lastAt<3000);
-    const txt=has?String(v):'--', b=el.querySelector('b'); if(b.textContent!==txt) b.textContent=txt;
-    el.querySelector('.vl').setAttribute('stroke-dasharray',`${(has?v/100:0)*ARC} ${CIRC}`);
-    el.classList.toggle('hi',has&&v>=80); el.classList.toggle('lo',has&&v<50); el.classList.toggle('old',stale);
-    el.title=id===1||stream.p[2]?'上一下的力度（65＝跟鍵盤一樣，100＝最大）':'';
-  }
-}
-setInterval(dashForce,200);
+/* 力度 on the dashboard: extras/dash-style.js reads state.force */
 
 /* ---------- stream ---------- */
 // Default mapping tested by Lester on the real paddle 2026-12-02 (Flip off = left blade in water → 左槳).
