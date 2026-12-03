@@ -5,7 +5,13 @@
    a stroke is an excursion from level (|θ| < Re) past ±CTh on one side. */
 (function(root){
 'use strict';
-const DEF={CTh:10,Re:3,Peak:500,Tau:0.3,Win:0.2,Axis:'x',Flip:false,Early:true,MinGap:0.25};
+const DEF={CTh:10,Re:3,Peak:500,Tau:0.3,Win:0.2,Axis:'x',Flip:false,Early:true,MinGap:0.25,
+  Back:12,BackFrac:0.5,Quiet:250,CalT:0.4,BaseTau:4,BaseMax:15};
+/* v2 (2026-12-03): θ is measured from the paddle's own resting angle (calibrated when the paddle starts sending,
+   then slowly while it is held still), and a stroke also ends once the tilt is back below BackFrac (50%) of its
+   steepest tilt — it no longer has to come back exactly level. A new stroke on the same side then needs
+   the tilt to rise again by Back°. Before v2 (commit b755424), a resting angle a few degrees to one side meant
+   consecutive strokes on that side were missed. */
 
 function parseLine(line){
   const L=line.trim(); let m;
@@ -24,7 +30,8 @@ function parseLine(line){
 /* One paddle: feed samples (t seconds, x/y/z mg). Calls onStroke({side:'L'|'R', t, early}) */
 class Detector{
   constructor(P,onStroke){ this.P=Object.assign({},DEF,P||{}); this.onStroke=onStroke||(()=>{}); this.reset(); }
-  reset(){ this.g=null; this.lt=null; this.tg=0; this.win=[]; this.sum=0; this.ex=null; this.th=0; this.F=0; this.lastFire=-9; }
+  reset(){ this.g=null; this.lt=null; this.tg=0; this.win=[]; this.sum=0; this.ex=null; this.th=0; this.F=0; this.lastFire=-9;
+    this.base=null; this.calN=0; this.calS=0; this.calT=null; this.arm=null; this.lq=null; }
   push(t,x,y,z){
     const P=this.P;
     if(this.lt!==null && (t<=this.lt || t-this.lt>1)) this.reset();
@@ -32,22 +39,35 @@ class Detector{
     else { const dt=t-this.lt, a=dt/(P.Tau+dt); for(let k=0;k<3;k++) this.g[k]+=a*([x,y,z][k]-this.g[k]); }
     this.lt=t;
     const [gx,gy,gz]=this.g, along=P.Axis==='x'?gx:gy, other=P.Axis==='x'?gy:gx;
-    let th=Math.atan2(along,Math.hypot(other,gz))*180/Math.PI; if(P.Flip) th=-th;
+    let raw=Math.atan2(along,Math.hypot(other,gz))*180/Math.PI; if(P.Flip) raw=-raw;
     const f2=(x-gx)**2+(y-gy)**2+(z-gz)**2;
     this.win.push([t,f2]); this.sum+=f2;
     while(this.win.length>1 && t-this.win[0][0]>P.Win) this.sum-=this.win.shift()[1];
     const F=Math.sqrt(Math.max(0,this.sum)/this.win.length);
-    this.th=th; this.F=F;
-    if(t-this.tg<P.Tau) return null;            // let the tilt filter settle
+    this.F=F;
+    if(t-this.tg<P.Tau){ this.th=raw; return null; }            // let the tilt filter settle
+    // resting angle: first quiet CalT seconds, then a slow follow while the paddle is held still
+    const quiet=F<P.Quiet && !this.ex;
+    if(this.base===null){
+      if(quiet){ if(this.calT===null) this.calT=t; this.calS+=raw; this.calN++;
+        if(t-this.calT>=P.CalT){ const m=this.calS/this.calN; this.base=Math.abs(m)<=P.BaseMax?m:0; } }
+      else { this.calT=null; this.calS=0; this.calN=0; }
+    } else if(quiet){ const dt=t-(this.lq??t); this.base+=Math.min(1,dt/P.BaseTau)*(raw-this.base); this.base=Math.max(-P.BaseMax,Math.min(P.BaseMax,this.base)); }
+    this.lq=t;
+    const th=raw-(this.base??0); this.th=th;
     const a=Math.abs(th);
     let ev=null;
-    if(a<P.Re){ if(this.ex) ev=this.close(t); return ev; }
+    if(a<P.Re){ if(this.ex) ev=this.close(t); this.arm=null; return ev; }
     const side=th>0?'R':'L';
     if(this.ex && side!==this.ex.side && a>=P.CTh) ev=this.close(t);
-    if(!this.ex && a>=P.CTh) this.ex={side,t0:t,peak:0,fired:false};
+    // came back far enough from the steepest tilt → this stroke is over even if the shaft is not level yet
+    if(this.ex && side===this.ex.side && a<=Math.max(P.Re,P.BackFrac*this.ex.peakTh)){
+      ev=this.close(t)||ev; this.arm={side,trough:a}; }
+    if(this.arm){ if(this.arm.side!==side) this.arm=null; else this.arm.trough=Math.min(this.arm.trough,a); }
+    if(!this.ex && a>=P.CTh && (!this.arm || a>=this.arm.trough+P.Back)){ this.ex={side,t0:t,peak:0,peakTh:0,fired:false}; this.arm=null; }
     const e=this.ex;
     if(e){
-      e.peak=Math.max(e.peak,F);
+      e.peak=Math.max(e.peak,F); e.peakTh=Math.max(e.peakTh,a);
       // early: fire as soon as the stroke is clearly on one side and has real force behind it
       if(P.Early && !e.fired && e.peak>=P.Peak) ev=this.fire(e,t,true)||ev;
     }
