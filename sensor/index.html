@@ -96,7 +96,7 @@ td select{font:inherit;font-size:13px;padding:2px 4px;border:1px solid var(--lin
 </head>
 <body>
 <header>
-  <h1>划槳感測分析 · micro:bit 三軸加速度<span id="spVersion" style="font-size:13px;font-weight:600;opacity:.7;margin-left:10px">版本 2026-12-03 19:10</span></h1>
+  <h1>划槳感測分析 · micro:bit 三軸加速度<span id="spVersion" style="font-size:13px;font-weight:600;opacity:.7;margin-left:10px">版本 2026-12-03 19:50</span></h1>
   <p>micro:bit 連續傳資料時即時判斷，或上傳記錄好的檔案再分析：每一下是「有效左槳」、「有效右槳」還是「無效」。</p>
 </header>
 <main>
@@ -158,17 +158,22 @@ td select{font:inherit;font-size:13px;padding:2px 4px;border:1px solid var(--lin
   </ol>
   <div class="prog">
     <div class="row"><b>方法 D：槳上的 micro:bit 無線廣播 → 電腦端 micro:bit 接收（建議；不用加擴充）</b></div>
-    <p class="hint">兩片 micro:bit 用內建的無線電（radio，和藍牙同一個 2.4 GHz 晶片）互傳，比藍牙快：每秒 50 筆。槳上那片裝電池盒，按 A 倒數 3、2、1 後開始廣播，再按 A 停止；接收端用 USB 線插電腦，用電腦版 Chrome 或 Edge 按上方「連接 USB」。每筆都有編號，網頁會算出掉了幾筆。無線電群組是 89，不會和比賽用的 P1／P2（群組 88）互相干擾。P1、P2 用同一支程式：開機是 1，按槳上的 <b>B</b> 換成 2（只有停止傳送時能換）。</p>
+    <p class="hint">兩片 micro:bit 用內建的無線電（radio，和藍牙同一個 2.4 GHz 晶片）互傳，比藍牙快：每秒 50 筆。槳上那片裝電池盒，按 A 倒數 3、2、1 後開始廣播，再按 A 停止；接收端用 USB 線插電腦，用電腦版 Chrome 或 Edge 按上方「連接 USB」。每筆都有編號，網頁會算出掉了幾筆。無線電群組是 89，不會和比賽用的 P1／P2（群組 88）互相干擾。P1、P2 用同一支程式：開機是 1，按槳上的 <b>B</b> 換成 2（只有停止傳送時能換）。雙人時只要 P1 按 A，P2 會自動跟著倒數開始。</p>
     <div class="row"><b>D-1 槳端</b><button class="copy" data-for="codeD1">複製</button></div>
 <pre id="codeD1">// 槳端：按 A → LED 倒數 3、2、1 → 開始每 20 毫秒（每秒 50 筆）廣播三軸加速度
 // 再按一次 A 停止。
 // P1、P2 用同一支程式：開機顯示 1（P1），按 B 換成 2（P2），再按 B 回到 1。
 // 只有在停止傳送時才能換（傳送中按 B 不會換，避免比賽中跑掉）。
+// 雙人比賽：只要 P1 按 A。P2 會收聽 P1 的倒數廣播，自動一起倒數 3、2、1、一起開始傳；
+// P1 按 A 停止時，P2 也一起停止。（P2 自己按 A 也可以，單獨練習時用。）
 let PADDLE_ID = 1
 let seq = 0
 let run = 0
 let sending = false
 let busy = false
+let following = false
+let followN = 0
+let followAt = 0
 let sn = control.deviceSerialNumber() &amp; 65535
 radio.setGroup(89)
 radio.setTransmitPower(7)
@@ -182,38 +187,91 @@ function sendMark (n: number) {
     radio.sendBuffer(m)
 }
 input.onButtonPressed(Button.B, function () {
-    if (busy || sending) {
+    if (busy || sending || following) {
         return
     }
     PADDLE_ID = 3 - PADDLE_ID
     basic.showNumber(PADDLE_ID)
 })
+function startSending () {
+    led.stopAnimation()
+    basic.clearScreen()
+    run = (run + 1) % 256
+    seq = 0
+    sendMark(0)
+    sendMark(0)
+    sending = true
+    following = false
+}
+function stopSending () {
+    sending = false
+    following = false
+    sendMark(255)
+    sendMark(255)
+    basic.showIcon(IconNames.No)
+    basic.pause(600)
+    basic.showNumber(PADDLE_ID)
+}
 input.onButtonPressed(Button.A, function () {
-    if (busy) {
+    if (busy || following) {
         return
     }
     if (sending) {
-        sending = false
-        sendMark(255)
-        sendMark(255)
-        basic.showIcon(IconNames.No)
-        basic.pause(600)
-        basic.showNumber(PADDLE_ID)
+        stopSending()
         return
     }
     busy = true
-    run = (run + 1) % 256
     for (let n = 3; n &gt;= 1; n--) {
         sendMark(n)
         basic.showNumber(n)
         basic.pause(900)
     }
-    basic.clearScreen()
-    seq = 0
-    sendMark(0)
-    sendMark(0)
-    sending = true
+    startSending()
     busy = false
+})
+// P2 收到 P1 的倒數訊號（3 個位元組：槳號 1、200、數字）就跟著做
+radio.onReceivedBuffer(function (b) {
+    if (PADDLE_ID != 2 || busy || b.length != 3) {
+        return
+    }
+    if (b.getNumber(NumberFormat.UInt8LE, 0) != 1 || b.getNumber(NumberFormat.UInt8LE, 1) != 200) {
+        return
+    }
+    let n = b.getNumber(NumberFormat.UInt8LE, 2)
+    if (n &gt;= 1 &amp;&amp; n &lt;= 3) {
+        if (sending) {
+            // 上一場還在傳（漏收 P1 的停止）：先停
+            sending = false
+        }
+        following = true
+        followN = n
+        followAt = control.millis()
+        sendMark(n)
+        led.stopAnimation()
+        control.inBackground(function () {
+            basic.showNumber(n)
+        })
+    } else if (n == 0) {
+        if (!(sending)) {
+            startSending()
+        }
+    } else if (n == 255) {
+        if (sending) {
+            stopSending()
+        }
+        following = false
+    }
+})
+// 保險：P2 收到「1」之後如果漏收「開始」，1.5 秒後自己開始
+basic.forever(function () {
+    if (following &amp;&amp; !(sending) &amp;&amp; followN == 1 &amp;&amp; control.millis() - followAt &gt; 1500) {
+        startSending()
+    }
+    if (following &amp;&amp; !(sending) &amp;&amp; control.millis() - followAt &gt; 4000) {
+        following = false
+        basic.showNumber(PADDLE_ID)
+    }
+    basic.pause(50)
 })
 loops.everyInterval(20, function () {
     if (!(sending)) {

@@ -45,7 +45,7 @@ help.innerHTML=`<b>用真的槳划船（P1 左邊、P2 右邊）</b>
 <ol>
 <li>槳上的 micro:bit 燒「方法 D 槳端」，插電腦的 micro:bit 燒「方法 D 接收端」（程式在 <a href="sensor/#code" target="_blank" rel="noopener">感測分析頁</a>）。</li>
 <li>接收端插 USB，按「🛶 連接 USB 槳」，選 micro:bit 的序列埠。（MakeCode 網頁或感測頁如果正連著它，要先關掉。）</li>
-<li>兩支槳燒同一個槳端程式。開機顯示 1＝P1；按槳上的 <b>B</b> 換成 2＝P2（再按一次回 1）。只有停止傳送時才能換。P2 槳一按 A，遊戲會自動換成雙人對戰。</li>
+<li>兩支槳燒同一個槳端程式。開機顯示 1＝P1；按槳上的 <b>B</b> 換成 2＝P2（再按一次回 1）。只有停止傳送時才能換。<b>雙人比賽只要 P1 按 A</b>：P2 的槳會自動跟著倒數、一起開始，遊戲也會自動換成雙人對戰。</li>
 <li>按槳上的 <b>A</b>：遊戲跟著倒數 3、2、1 就開始比賽，不用按空白鍵。比賽結束後，槳按 A 停止、再按一次 A，就會再比一場。</li>
 <li>槳往左邊壓下去划＝左槳（A），往右邊划＝右槳（D）。左右交替船才會直直往前。</li>
 <li>划得越用力，船加速越多：一般力道（力 65）跟鍵盤一樣，最用力到力 100，太輕最少力 35。狀態列會顯示上一下的「力」。</li>
@@ -139,6 +139,9 @@ function strength(F){ const c=v=>Math.max(0,Math.min(1,v));
 function startFromPaddle(id){
   const d=window.__dual; if(!d||!d.sim) return;
   let ph=d.sim.state.phase;
+  // Two players: only P1 presses A, P2's paddle copies P1's 3-2-1 a moment later. If P1's mark already started a
+  // "vs computer" countdown, P2's first mark switches it to two-player and restarts the same countdown.
+  if(id===2 && ph==='COUNTDOWN' && d.gameMode==='solo'){ d.setGameMode('dual'); d.playStartPause(); return; }
   if(ph==='RUNNING'||ph==='COUNTDOWN') return;                               // the other paddle already started this race
   // A P2 paddle means two real players: switch "vs computer" to two-player before starting.
   if(d.menuOpen){ const ok=document.querySelector('[data-act=apply]'); if(ok) ok.click(); else return; }   // menu open: confirm the current choice
