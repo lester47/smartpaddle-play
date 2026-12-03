@@ -101,7 +101,7 @@ const stream=new C.Stream({P,
     if(m.id!==1) return;
     // The paddle's A starts the race by itself (Lester 2026-12-03: no Space needed): the game's own 3-second countdown
     // starts with the paddle's 3-2-1, so both reach "go" together and the first strokes count.
-    if(m.n<=9) startFromPaddle();
+    if(m.n<=9){ startFromPaddle(); syncCountdown(m.n); }
     if(m.n>=1&&m.n<=9) showBig(String(m.n),900);
     else if(m.n===0){ rec.start(); showBig('開始划！',900); }
     else if(m.n===255){ rec.stop('槳停止'); showBig('槳已停止',1200); }
@@ -112,6 +112,23 @@ function startFromPaddle(){
   const ph=d.sim.state.phase;
   if(ph==='IDLE'||ph==='FINISHED'||ph==='PAUSED') d.playStartPause();      // FINISHED → new race, PAUSED → continue
 }
+// The paddle only starts sending at its own "0", and its 3-2-1 is slower than the game's 3 s (LED digits + 0.9 s pauses),
+// so the game used to say GO (and the computer started) about a second before the player could paddle.
+// Now the game's countdown follows the paddle's marks: it shows the paddle's number, waits for the next mark,
+// and switches to RUNNING exactly at the paddle's "0". If marks stop coming, it carries on by itself after 2 s.
+const cd={hold:null,at:0};
+function syncCountdown(n){
+  const d=window.__dual, sim=d&&d.sim; if(!sim||sim.state.phase!=='COUNTDOWN') return;
+  cd.at=performance.now();
+  if(n>=1&&n<=3){ sim.countdown=n; cd.hold=n-1+0.3; }
+  else if(n===0){ sim.countdown=1e-9; cd.hold=null; }
+}
+setInterval(()=>{
+  if(cd.hold===null) return;
+  const d=window.__dual, sim=d&&d.sim;
+  if(!sim||sim.state.phase!=='COUNTDOWN'||performance.now()-cd.at>2000){ cd.hold=null; return; }
+  if(sim.countdown<cd.hold) sim.countdown=cd.hold;
+},30);
 function swapLabel(){ const e=document.getElementById('spPadSwapSt'); if(e) e.textContent=swapped?'（目前：已對調）':'（目前：預設）'; }
 help.addEventListener('click',e=>{ if(e.target.id!=='spPadSwap') return; e.target.blur(); swapped=!swapped;
   try{ localStorage.setItem('smartpaddle.paddleSwap2',swapped?'1':'0'); }catch(_){}
