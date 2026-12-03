@@ -35,6 +35,7 @@ const css=`
 #spPadHelp ol{margin:6px 0;padding-left:20px}
 #spPadBig{position:fixed;z-index:59;left:25%;top:40%;transform:translate(-50%,-50%);font:800 64px/1 system-ui,sans-serif;color:#fff;text-shadow:0 2px 12px rgba(0,0,0,.6);pointer-events:none;opacity:0;transition:opacity .25s}
 #spPadBig.show{opacity:1}
+#spPadBig.ask{top:24%;font:800 34px/1.35 system-ui,"PingFang TC","Microsoft JhengHei",sans-serif;text-align:center;white-space:nowrap}
 `;
 const st=document.createElement('style'); st.textContent=css; document.head.appendChild(st);
 const box=document.createElement('div'); box.id='spPad';
@@ -61,7 +62,7 @@ function mount(){ document.body.appendChild(box); document.body.appendChild(help
 if(document.body) mount(); else document.addEventListener('DOMContentLoaded',mount);
 const $=id=>document.getElementById(id);
 let bigT=0;
-function showBig(txt,ms){ big.textContent=txt; big.classList.add('show'); clearTimeout(bigT); bigT=setTimeout(()=>big.classList.remove('show'),ms||700); }
+function showBig(txt,ms){ big.classList.remove('ask'); big.textContent=txt; big.classList.add('show'); clearTimeout(bigT); bigT=setTimeout(()=>big.classList.remove('show'),ms||700); }
 box.querySelector('#spPadQ').onclick=()=>help.classList.toggle('show');
 
 let lastSide={1:'',2:''}, sideT={1:0,2:0}, port=null, reader=null, alive=false;
@@ -81,6 +82,13 @@ function render(){
 setInterval(()=>{ for(const id of [1,2]){ const p=stream.p[id]; if(!p) continue; const hz=Math.round((p.got-(p._g||0))*2); p._g=p.got;
   if(id===1){ state.hz=hz; state.lost=p.lost; } else { state.hz2=hz; state.lost2=p.lost; } } state.bad=stream.bad; },500);
 setInterval(render,100);
+// After-race buttons (再玩一次／升級) with a paddle connected: the race waits in IDLE until the paddle's A.
+let waitA=false;
+state.askA=()=>{ waitA=true; clearTimeout(bigT);
+  const p=[1,2].map(i=>stream.p[i]).find(p=>p&&performance.now()-p.lastAt<600);
+  big.innerHTML=p? '槳上按 <b>A</b> 停止，<br>再按一次 <b>A</b> 倒數 3、2、1 開始' : '按槳上的 <b>A</b><br>倒數 3、2、1 開始';
+  big.classList.add('ask','show'); };
+setInterval(()=>{ if(waitA && (phase()!=='IDLE' || !state.connected)){ waitA=false; big.classList.remove('show'); } },200);
 
 /* ---------- stream ---------- */
 // Default mapping tested by Lester on the real paddle 2026-12-02 (Flip off = left blade in water → 左槳).
@@ -115,7 +123,7 @@ const stream=new C.Stream({P,
     const rc=recs[m.id], who=m.id===2?'P2 ':'';
     // The paddle's A starts the race by itself (Lester 2026-12-03: no Space needed): the game's own 3-second countdown
     // starts with the paddle's 3-2-1, so both reach "go" together and the first strokes count.
-    if(m.n<=9){ startFromPaddle(m.id); syncCountdown(m.n,m.id); }
+    if(m.n<=9){ waitA=false; startFromPaddle(m.id); syncCountdown(m.n,m.id); }
     if(m.n>=1&&m.n<=9) showBig(who+m.n,900);
     else if(m.n===0){ rc.start(); showBig(who+'開始划！',900); }
     else if(m.n===255){ rc.stop('槳停止'); showBig(who+'槳已停止',1200); }

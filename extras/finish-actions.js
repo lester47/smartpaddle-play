@@ -43,11 +43,15 @@ box.addEventListener('click',e=>{
   if(a==='tune'){ const pad=window.__spPaddle; if(!pad||!pad.autoTune) return; b.disabled=true; b.firstChild.textContent='計算中…';
     pad.autoTune().then(r=>{ const sm=b.querySelector('small'); b.firstChild.textContent=r.ok?(r.cal.kept?'✓ 已是最佳':'✓ 已校正'):'⚡ 一鍵校正';
       if(sm) sm.textContent=r.ok?`沒交替 ${r.cal.before.errs}→${r.cal.after.errs} 次`:'這場太短'; }); return; }
-  if(a==='again'){ d.playStartPause(); }
+  // With a USB paddle connected the race must not start from a click: get it ready and wait for the paddle's A,
+  // so the countdown runs together with the paddle's 3-2-1 (Lester 2026-12-03).
+  const pad=window.__spPaddle, waitPaddle=!!(pad&&pad.connected&&pad.askA);
+  const go=()=>{ if(waitPaddle) pad.askA(); else d.playStartPause(); };
+  if(a==='again'){ if(waitPaddle) d.setGameMode(d.gameMode,d.computer.level); go(); }
   else if(a==='menu'){ d.setMenu({initial:false,choice:d.gameMode}); }
   else if(a==='up'){ const nx=nextLevel(d); if(!nx) return;
     try{ localStorage.setItem('smartpaddle.computerLevel',nx); }catch(_){}
-    d.setGameMode('solo',nx); d.playStartPause(); }
+    d.setGameMode('solo',nx); go(); }
   box.classList.remove('show'); api.shown=false; key='';
 });
 setInterval(()=>{
