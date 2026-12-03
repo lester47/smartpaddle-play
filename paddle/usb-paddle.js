@@ -29,7 +29,7 @@ const css=`
 #spPad .side{display:inline-block;min-width:3.2em;text-align:center;border-radius:6px;padding:1px 4px;margin-left:6px;background:#22343b;transition:background .15s}
 #spPad .side.L{background:#f08a3c}#spPad .side.R{background:#3cb6f0}
 #spPadHelp{position:fixed;z-index:61;top:134px;left:16px;width:min(420px,46vw);background:rgba(10,24,30,.96);color:#e8f1f4;border:1px solid #35535c;border-radius:10px;padding:12px 14px;font:14px/1.55 system-ui,"PingFang TC","Microsoft JhengHei",sans-serif;display:none}
-#spPadHelp.show{display:block}
+#spPadHelp.show{display:block;max-height:calc(100vh - 150px);overflow:auto}
 #spPadHelp b{color:#7fe3cc}#spPadHelp a{color:#8fd3ff}
 #spPadHelp ol{margin:6px 0;padding-left:20px}
 #spPadBig{position:fixed;z-index:59;left:25%;top:40%;transform:translate(-50%,-50%);font:800 64px/1 system-ui,sans-serif;color:#fff;text-shadow:0 2px 12px rgba(0,0,0,.6);pointer-events:none;opacity:0;transition:opacity .25s}
@@ -47,7 +47,12 @@ help.innerHTML=`<b>用真的槳划左邊的船（P1）</b>
 <li>槳往左邊壓下去划＝左槳（A），往右邊划＝右槳（D）。左右交替船才會直直往前。</li>
 <li>划完按槳上的 <b>A</b> 停止傳送。</li>
 </ol>
-左邊入水＝左槳、右邊入水＝右槳。如果左右剛好相反，按這裡：<button id="spPadSwap" style="font:inherit;cursor:pointer">⇄ 左右對調</button> <span id="spPadSwapSt"></span><br>鍵盤 A／D 一樣可以用。`;
+左邊入水＝左槳、右邊入水＝右槳。如果左右剛好相反，按這裡：<button id="spPadSwap" style="font:inherit;cursor:pointer">⇄ 左右對調</button> <span id="spPadSwapSt"></span><br>鍵盤 A／D 一樣可以用。
+<div style="margin-top:10px;border-top:1px solid #35535c;padding-top:8px"><b>🎯 左右校正</b>：量你這支槳左右各傾斜幾度、放平時偏幾度，自動調整左右門檻。<br>
+<button id="spCalGo" style="font:inherit;cursor:pointer">開始校正</button> <button id="spCalClr" style="font:inherit;cursor:pointer">清除校正</button>
+<div id="spCalSt" style="margin-top:4px;color:#bfe9df"></div></div>
+<div style="margin-top:10px;border-top:1px solid #35535c;padding-top:8px"><b>槳資料紀錄</b>（存在這台電腦，最近 30 段）
+<div id="spRecList" style="max-height:180px;overflow:auto;margin-top:4px;font-size:13px"></div></div>`;
 const big=document.createElement('div'); big.id='spPadBig';
 function mount(){ document.body.appendChild(box); document.body.appendChild(help); document.body.appendChild(big); }
 if(document.body) mount(); else document.addEventListener('DOMContentLoaded',mount);
@@ -78,8 +83,16 @@ setInterval(render,100);
 let swapped=false; try{ swapped=localStorage.getItem('smartpaddle.paddleSwap2')==='1'; }catch(e){}
 if(qs.get('flip')==='1') swapped=true;
 const P={Flip:swapped};
+const CAL_KEY='smartpaddle.paddleCal';
+let cal=null; try{ cal=JSON.parse(localStorage.getItem(CAL_KEY)||'null'); }catch(e){}
+function applyCal(c){ P.CThL=c?c.CThL:undefined; P.CThR=c?c.CThR:undefined; P.Base0=c?c.base:undefined; P.Peak=c?c.Peak:C.DEF.Peak;
+  for(const id in stream.p){ const d=stream.p[id].det; Object.assign(d.P,{CThL:P.CThL,CThR:P.CThR,Base0:P.Base0,Peak:P.Peak}); if(c) d.base=c.base; } }
+if(cal){ P.CThL=cal.CThL; P.CThR=cal.CThR; P.Base0=cal.base; P.Peak=cal.Peak; }
 const stream=new C.Stream({P,
+  onSample(p,r){ if(p.id!==1) return; if(!p.det.onMiss) p.det.onMiss=m=>rec.mark('x'+m.side); rec.sample(p,r); calib.sample(p); },
   onStroke(ev){
+    if(ev.id===1) rec.mark(ev.side);
+    if(calib.active) return;                       // calibrating: do not paddle the boat
     const k=KEYS[ev.id]; if(!k) return;
     const [code,key]=k[ev.side]; press(code,key);
     state.used=true; state.strokes[ev.side]++; lastSide=ev.side; sideT=performance.now();
@@ -87,14 +100,104 @@ const stream=new C.Stream({P,
   onMark(m){
     if(m.id!==1) return;
     if(m.n>=1&&m.n<=9) showBig(String(m.n),900);
-    else if(m.n===0){ showBig('開始划！',900); const ph=phase(); if(ph==='IDLE'||ph==='FINISHED'){ const d=window.__dual; if(d&&!d.menuOpen) d.playStartPause(); } }
-    else if(m.n===255) showBig('槳已停止',1200);
+    else if(m.n===0){ rec.start(); showBig('開始划！',900); const ph=phase(); if(ph==='IDLE'||ph==='FINISHED'){ const d=window.__dual; if(d&&!d.menuOpen) d.playStartPause(); } }
+    else if(m.n===255){ rec.stop('槳停止'); showBig('槳已停止',1200); }
   }});
 function swapLabel(){ const e=document.getElementById('spPadSwapSt'); if(e) e.textContent=swapped?'（目前：已對調）':'（目前：預設）'; }
 help.addEventListener('click',e=>{ if(e.target.id!=='spPadSwap') return; e.target.blur(); swapped=!swapped;
   try{ localStorage.setItem('smartpaddle.paddleSwap2',swapped?'1':'0'); }catch(_){}
   for(const id in stream.p) stream.p[id].det.P.Flip=swapped; swapLabel(); });
 setTimeout(swapLabel,0);
+/* ---------- recording: every paddle take is kept in this browser (IndexedDB), downloadable as CSV ---------- */
+const DB_NAME='smartpaddle-paddle', STORE='takes', KEEP=30;
+function idb(){ return new Promise((res,rej)=>{ const q=indexedDB.open(DB_NAME,1);
+  q.onupgradeneeded=()=>q.result.createObjectStore(STORE,{keyPath:'id'}); q.onsuccess=()=>res(q.result); q.onerror=()=>rej(q.error); }); }
+async function dbAll(){ try{ const db=await idb(); return await new Promise(res=>{ const r=db.transaction(STORE).objectStore(STORE).getAll(); r.onsuccess=()=>res(r.result||[]); r.onerror=()=>res([]); }); }catch(e){ return []; } }
+async function dbPut(t){ try{ const db=await idb(); await new Promise(res=>{ const tx=db.transaction(STORE,'readwrite'); tx.objectStore(STORE).put(t); tx.oncomplete=res; tx.onerror=res; });
+  const all=(await dbAll()).sort((a,b)=>a.id-b.id); if(all.length>KEEP){ const tx=db.transaction(STORE,'readwrite'); for(const o of all.slice(0,all.length-KEEP)) tx.objectStore(STORE).delete(o.id); } }catch(e){} }
+const PH={IDLE:'I',COUNTDOWN:'C',RUNNING:'R',PAUSED:'P',FINISHED:'F'};
+const rec={cur:null,
+  start(){ this.stop('新的一段'); },
+  sample(p,r){
+    if(!this.cur) this.cur={id:Date.now(),rows:[],L:0,R:0,xL:0,xR:0,t0:null,note:'',params:null};
+    const c=this.cur, d=p.det; if(c.t0===null) c.t0=d.lt;
+    if(!c.params) c.params={Flip:d.P.Flip,CThL:d.P.CThL??d.P.CTh,CThR:d.P.CThR??d.P.CTh,Peak:d.P.Peak,cal:!!cal};
+    c.rows.push([(d.lt-c.t0).toFixed(3),r.x,r.y,r.z,r.seq,d.th.toFixed(1),(d.base??0).toFixed(1),Math.round(d.F),'',PH[phase()]||'']);
+    if(c.rows.length>60000) this.stop('太長');            // ~20 min
+    if(phase()==='FINISHED' && !c.saved){ c.saved=true; this.save(c,'比賽結束'); }
+  },
+  mark(lbl){ const c=this.cur; if(!c||!c.rows.length) return; const row=c.rows[c.rows.length-1]; row[8]=row[8]?row[8]+'|'+lbl:lbl;
+    if(lbl==='L'||lbl==='R') c[lbl]++; else if(lbl==='xL') c.xL++; else if(lbl==='xR') c.xR++; },
+  stop(why){ const c=this.cur; this.cur=null; if(c && c.rows.length>=50) this.save(c,why); },
+  save(c,why){ const d=window.__dual, pl=d&&d.lastRace&&d.lastRace.players&&d.lastRace.players.find(x=>x.id==='p1');
+    const take={id:c.id,date:new Date(c.id).toISOString(),why,n:c.rows.length,dur:+(c.rows.length*0.02).toFixed(1),L:c.L,R:c.R,xL:c.xL,xR:c.xR,params:c.params,
+      game:pl&&pl.strokeCount?{L:pl.strokeCount.left,R:pl.strokeCount.right}:null,
+      csv:'Time (seconds),x,y,z,seq,theta,base,F,stroke,phase\n'+c.rows.map(r=>r.join(',')).join('\n')+'\n'};
+    state.lastTake=take; dbPut(take).then(listTakes); },
+};
+function download(take){
+  const ts=take.date.slice(0,19).replace(/[:T]/g,'-');
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([take.csv],{type:'text/csv'}));
+  a.download=`paddle-game-${ts}-L${take.L}-R${take.R}.csv`; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+}
+state.downloadLast=()=>{ if(state.lastTake) download(state.lastTake); };
+let takes=[];
+async function listTakes(){
+  takes=(await dbAll()).sort((a,b)=>b.id-a.id);
+  const el=$('spRecList'); if(!el) return;
+  el.innerHTML=takes.length? takes.map((t,i)=>`<div style="display:flex;gap:6px;align-items:center;margin:2px 0">`+
+    `<button data-dl="${i}" style="font:inherit;cursor:pointer">⬇</button>`+
+    `<span>${new Date(t.id).toLocaleString('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}・${t.dur} 秒・左 ${t.L} 右 ${t.R}${(t.xL||t.xR)?`・太輕 左${t.xL} 右${t.xR}`:''}</span></div>`).join('')
+    : '還沒有紀錄。用真槳玩一場就會自動存。';
+}
+help.addEventListener('click',e=>{ const b=e.target.closest('[data-dl]'); if(b){ b.blur(); download(takes[+b.dataset.dl]); } });
+setTimeout(listTakes,0);
+
+/* ---------- calibration: hold still, 5 left strokes, 5 right strokes → per-side thresholds ---------- */
+const calib={active:false,step:'',t0:0,rest:[],ex:null,peaks:{L:[],R:[]},F:{L:[],R:[]},timer:0,
+  begin(){
+    const p=stream.p[1]; if(!p || performance.now()-p.lastAt>2000){ this.say('槳沒有在傳：先按槳上的 A，倒數完再按「開始校正」。'); return; }
+    Object.assign(this,{active:true,step:'rest',t0:performance.now(),rest:[],ex:null,peaks:{L:[],R:[]},F:{L:[],R:[]}});
+    this.say('① 槳拿平、不要動，2 秒…'); showBig('拿穩不動',1500);
+    clearTimeout(this.timer); this.timer=setTimeout(()=>{ if(this.active){ this.active=false; this.say('超過 40 秒沒完成，已取消。'); } },40000);
+  },
+  sample(p){
+    if(!this.active) return;
+    const d=p.det, raw=d.raw;
+    if(this.step==='rest'){
+      if(d.F<250) this.rest.push(raw); else if(this.rest.length<50) this.rest=[];
+      if(this.rest.length>=100){ this.base=this.rest.reduce((a,b)=>a+b,0)/this.rest.length; this.step='L'; this.say(`② 放平時偏 ${this.base.toFixed(1)}°。現在<b>划左槳 5 下</b>（只划左邊）…`); showBig('划左槳 5 下',1200); }
+      return;
+    }
+    const th=raw-this.base, a=Math.abs(th), side=th>0?'R':'L';
+    if(!this.ex){ if(a>=6 && side===this.step) this.ex={pk:a,F:d.F}; return; }
+    this.ex.pk=Math.max(this.ex.pk,a); this.ex.F=Math.max(this.ex.F,d.F);
+    if(a<=Math.max(3,0.5*this.ex.pk) || side!==this.step){
+      this.peaks[this.step].push(this.ex.pk); this.F[this.step].push(this.ex.F); this.ex=null;
+      const n=this.peaks[this.step].length;
+      showBig((this.step==='L'?'左 ':'右 ')+n,500);
+      if(n>=5){ if(this.step==='L'){ this.step='R'; this.say('③ 很好！現在<b>划右槳 5 下</b>（只划右邊）…'); showBig('划右槳 5 下',1200); } else this.finish(); }
+    }
+  },
+  finish(){
+    this.active=false; clearTimeout(this.timer);
+    const med=a=>{ const b=[...a].sort((x,y)=>x-y); return b[b.length>>1]; }, clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+    const mL=med(this.peaks.L), mR=med(this.peaks.R), fMin=Math.min(med(this.F.L),med(this.F.R));
+    cal={base:+this.base.toFixed(1),CThL:+clamp(0.4*mL,6,15).toFixed(1),CThR:+clamp(0.4*mR,6,15).toFixed(1),Peak:Math.round(clamp(0.5*fMin,250,500)),
+         tiltL:+mL.toFixed(1),tiltR:+mR.toFixed(1),FL:Math.round(med(this.F.L)),FR:Math.round(med(this.F.R)),date:new Date().toISOString()};
+    try{ localStorage.setItem(CAL_KEY,JSON.stringify(cal)); }catch(e){}
+    applyCal(cal); calLabel(); showBig('校正完成',1200);
+  },
+  say(h){ const e=$('spCalSt'); if(e) e.innerHTML=h; },
+};
+function calLabel(){ calib.say(cal? `已校正（${new Date(cal.date).toLocaleDateString('zh-TW')}）：放平偏 ${cal.base}°；左槳平均斜 ${cal.tiltL}° → 門檻 ${cal.CThL}°；右槳平均斜 ${cal.tiltR}° → 門檻 ${cal.CThR}°；力量門檻 ${cal.Peak}` : '目前沒有校正（左右門檻都是 10°）。'); }
+help.addEventListener('click',e=>{
+  if(e.target.id==='spCalGo'){ e.target.blur(); calib.begin(); }
+  else if(e.target.id==='spCalClr'){ e.target.blur(); cal=null; try{ localStorage.removeItem(CAL_KEY); }catch(_){} applyCal(null); calLabel(); }
+});
+setTimeout(calLabel,0);
+state.calib=calib; state.rec=rec; state.listTakes=listTakes;
 state.feed=t=>stream.feed(t);      // for tests: window.__spPaddle.feed("P1,...\n")
 state.stream=stream;
 
@@ -108,7 +211,7 @@ async function connect(){
   try{ while(alive){ const {value,done}=await reader.read(); if(done) break; if(value) stream.feed(value); } }catch(e){}
   try{ reader.releaseLock(); }catch(e){}
   await closed; try{ await port.close(); }catch(e){}
-  state.connected=false; alive=false; render();
+  state.connected=false; alive=false; rec.stop('中斷連線'); render();
 }
 async function disconnect(){ alive=false; try{ await reader.cancel(); }catch(e){} }
 box.querySelector('#spPadBtn').onclick=e=>{ e.currentTarget.blur(); connect(); };

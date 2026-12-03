@@ -31,7 +31,7 @@ function parseLine(line){
 class Detector{
   constructor(P,onStroke){ this.P=Object.assign({},DEF,P||{}); this.onStroke=onStroke||(()=>{}); this.reset(); }
   reset(){ this.g=null; this.lt=null; this.tg=0; this.win=[]; this.sum=0; this.ex=null; this.th=0; this.F=0; this.lastFire=-9;
-    this.base=null; this.calN=0; this.calS=0; this.calT=null; this.arm=null; this.lq=null; }
+    this.base=(typeof this.P.Base0==='number')?this.P.Base0:null; this.raw=0; this.calN=0; this.calS=0; this.calT=null; this.arm=null; this.lq=null; }
   push(t,x,y,z){
     const P=this.P;
     if(this.lt!==null && (t<=this.lt || t-this.lt>1)) this.reset();
@@ -45,7 +45,8 @@ class Detector{
     while(this.win.length>1 && t-this.win[0][0]>P.Win) this.sum-=this.win.shift()[1];
     const F=Math.sqrt(Math.max(0,this.sum)/this.win.length);
     this.F=F;
-    if(t-this.tg<P.Tau){ this.th=raw; return null; }            // let the tilt filter settle
+    this.raw=raw;
+    if(t-this.tg<P.Tau){ this.th=raw-(this.base??0); return null; }            // let the tilt filter settle
     // resting angle: first quiet CalT seconds, then a slow follow while the paddle is held still
     const quiet=F<P.Quiet && !this.ex;
     if(this.base===null){
@@ -55,16 +56,17 @@ class Detector{
     } else if(quiet){ const dt=t-(this.lq??t); this.base+=Math.min(1,dt/P.BaseTau)*(raw-this.base); this.base=Math.max(-P.BaseMax,Math.min(P.BaseMax,this.base)); }
     this.lq=t;
     const th=raw-(this.base??0); this.th=th;
+    const cth=(th>0?P.CThR:P.CThL)??P.CTh;      // per-side threshold from the in-game calibration
     const a=Math.abs(th);
     let ev=null;
     if(a<P.Re){ if(this.ex) ev=this.close(t); this.arm=null; return ev; }
     const side=th>0?'R':'L';
-    if(this.ex && side!==this.ex.side && a>=P.CTh) ev=this.close(t);
+    if(this.ex && side!==this.ex.side && a>=cth) ev=this.close(t);
     // came back far enough from the steepest tilt → this stroke is over even if the shaft is not level yet
     if(this.ex && side===this.ex.side && a<=Math.max(P.Re,P.BackFrac*this.ex.peakTh)){
       ev=this.close(t)||ev; this.arm={side,trough:a}; }
     if(this.arm){ if(this.arm.side!==side) this.arm=null; else this.arm.trough=Math.min(this.arm.trough,a); }
-    if(!this.ex && a>=P.CTh && (!this.arm || a>=this.arm.trough+P.Back)){ this.ex={side,t0:t,peak:0,peakTh:0,fired:false}; this.arm=null; }
+    if(!this.ex && a>=cth && (!this.arm || a>=this.arm.trough+P.Back)){ this.ex={side,t0:t,peak:0,peakTh:0,fired:false}; this.arm=null; }
     const e=this.ex;
     if(e){
       e.peak=Math.max(e.peak,F); e.peakTh=Math.max(e.peakTh,a);
@@ -76,6 +78,7 @@ class Detector{
   close(t){
     const e=this.ex; this.ex=null;
     if(!e.fired && !this.P.Early && e.peak>=this.P.Peak) return this.fire(e,t,false);
+    if(!e.fired && this.onMiss) this.onMiss({side:e.side,t,t0:e.t0,peakF:e.peak,peakTh:e.peakTh});   // tilted but too weak
     return null;
   }
   fire(e,t,early){
