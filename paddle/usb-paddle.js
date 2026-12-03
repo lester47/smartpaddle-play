@@ -47,6 +47,7 @@ help.innerHTML=`<b>用真的槳划船（P1 左邊、P2 右邊）</b>
 <li>兩支槳燒同一個槳端程式。開機顯示 1＝P1；按槳上的 <b>B</b> 換成 2＝P2（再按一次回 1）。只有停止傳送時才能換。P2 槳一按 A，遊戲會自動換成雙人對戰。</li>
 <li>按槳上的 <b>A</b>：遊戲跟著倒數 3、2、1 就開始比賽，不用按空白鍵。比賽結束後，槳按 A 停止、再按一次 A，就會再比一場。</li>
 <li>槳往左邊壓下去划＝左槳（A），往右邊划＝右槳（D）。左右交替船才會直直往前。</li>
+<li>划得越用力，船加速越多：一般力道（力 65）跟鍵盤一樣，最用力到力 100，太輕最少力 35。狀態列會顯示上一下的「力」。</li>
 <li>划完按槳上的 <b>A</b> 停止傳送。</li>
 </ol>
 左邊入水＝左槳、右邊入水＝右槳。如果左右剛好相反，按這裡：<button id="spPadSwap" style="font:inherit;cursor:pointer">⇄ 左右對調</button> <span id="spPadSwapSt"></span><br>鍵盤 A／D（P1）、J／L（P2）一樣可以用。
@@ -73,7 +74,7 @@ function render(){
   const fresh=p && now-p.lastAt<600, fresh2=p2 && now-p2.lastAt<600;
   box.className=(fresh||fresh2)?'on':'warn';
   const one=(id,pp,f,hz,st)=>{ const side=(now-sideT[id]<450)?lastSide[id]:'';
-    return (f? `P${id} 槳 ${hz} 筆/秒` : `P${id} 沒有在傳・按槳上的 A`)+`<span class="side ${side}">${side==='L'?'左槳':side==='R'?'右槳':'左 '+st.L+'・右 '+st.R}</span>`; };
+    return (f? `P${id} 槳 ${hz} 筆/秒` : `P${id} 沒有在傳・按槳上的 A`)+`<span class="side ${side}">${side==='L'?'左槳':side==='R'?'右槳':'左 '+st.L+'・右 '+st.R}</span>`+(FORCE.on&&state.force[id]!=null?`<span title="上一下的力度（65＝跟鍵盤一樣）"> 力 ${state.force[id]}</span>`:''); };
   const parts=[]; if(p) parts.push(one(1,p,fresh,state.hz,state.strokes)); if(p2) parts.push(one(2,p2,fresh2,state.hz2,state.strokes2));
   s.innerHTML=`<span class="dot"></span>`+(parts.length? parts.join('　') : '已連接・按槳上的 A 開始');
 }
@@ -97,9 +98,17 @@ const stream=new C.Stream({P,
   onSample(p,r){ const rc=recs[p.id]; if(!rc) return; if(!p.det.onMiss) p.det.onMiss=m=>rc.mark('x'+m.side); rc.sample(p,r); },
   onStroke(ev){
     const k=KEYS[ev.id]; if(!k) return;
+    counted[ev.id]=phase()==='RUNNING';
     recs[ev.id].mark(ev.side);
     const [code,key]=k[ev.side]; press(code,key);
     state.used=true; (ev.id===1?state.strokes:state.strokes2)[ev.side]++; lastSide[ev.id]=ev.side; sideT[ev.id]=performance.now();
+  },
+  onStrokeEnd(ev){
+    if(!KEYS[ev.id]) return;
+    const k=strength(ev.peakF); state.force[ev.id]=Math.round(k*100);
+    if(!FORCE.on || !counted[ev.id] || phase()!=='RUNNING') return;
+    const d=window.__dual, pl=d&&d.sim&&d.sim.state.players.find(x=>x.id==='p'+ev.id); if(!pl) return;
+    pl.speed=Math.max(0,Math.min(4,pl.speed+0.45*(k-FORCE.base)));      // same formula as the game's own stroke push
   },
   onMark(m){
     if(!KEYS[m.id]) return;
@@ -111,6 +120,14 @@ const stream=new C.Stream({P,
     else if(m.n===0){ rc.start(); showBig(who+'開始划！',900); }
     else if(m.n===255){ rc.stop('槳停止'); showBig(who+'槳已停止',1200); }
   }});
+/* Stroke strength → boat speed (Lester 2026-12-03). The game adds speed 0.35 + 0.45 × strength per stroke;
+   the key press uses the keyboard's fixed 0.65. When the stroke is over, its peak force F (mg, from the paddle)
+   gives the real strength and the difference is added: F 500 → 0.35, F 1300 (Lester's typical) → 0.65 (= keyboard),
+   F 2300+ → 1.0 (= the boss computer's strength, the cap). ?force=0 or window.SP_FORCE=false turns it off. */
+const FORCE={on:qs.get('force')!=='0' && window.SP_FORCE!==false, lo:500, mid:1300, hi:2300, base:0.65};
+const counted={1:false,2:false}; state.force={1:null,2:null}; state.strength=F=>strength(F);
+function strength(F){ const c=v=>Math.max(0,Math.min(1,v));
+  return F<=FORCE.mid? 0.35+0.30*c((F-FORCE.lo)/(FORCE.mid-FORCE.lo)) : 0.65+0.35*c((F-FORCE.mid)/(FORCE.hi-FORCE.mid)); }
 function startFromPaddle(id){
   const d=window.__dual; if(!d||!d.sim) return;
   let ph=d.sim.state.phase;

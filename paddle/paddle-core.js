@@ -86,6 +86,7 @@ class Detector{
   close(t){
     const e=this.ex; this.ex=null;
     if(!e.fired && !this.P.Early && e.peak>=this.P.Peak) return this.fire(e,t,false);
+    if(e.fired && this.onEnd) this.onEnd({side:e.side,t,t0:e.t0,peakF:e.peak,peakTh:e.peakTh});   // stroke over: its full strength is known now
     if(!e.fired && this.onMiss) this.onMiss({side:e.side,t,t0:e.t0,peakF:e.peak,peakTh:e.peakTh});   // tilted but too weak
     return null;
   }
@@ -105,7 +106,8 @@ class Stream{
   paddle(id){
     if(!this.p[id]){ const self=this;
       this.p[id]={id,lastSeq:null,base:0,wrap:0,take:null,got:0,lost:0,lastAt:0,
-        det:new Detector(this.opts.P,ev=>{ ev.id=id; self.opts.onStroke&&self.opts.onStroke(ev); })}; }
+        det:new Detector(this.opts.P,ev=>{ ev.id=id; self.opts.onStroke&&self.opts.onStroke(ev); })};
+      this.p[id].det.onEnd=ev=>{ ev.id=id; self.opts.onStrokeEnd&&self.opts.onStrokeEnd(ev); }; }
     return this.p[id];
   }
   feed(chunk){
