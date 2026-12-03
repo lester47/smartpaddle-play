@@ -121,7 +121,7 @@ const rec={cur:null,
   sample(p,r){
     if(!this.cur) this.cur={id:Date.now(),rows:[],L:0,R:0,xL:0,xR:0,t0:null,note:'',params:null};
     const c=this.cur, d=p.det; if(c.t0===null) c.t0=d.lt;
-    if(!c.params) c.params={Flip:d.P.Flip,CThL:d.P.CThL??d.P.CTh,CThR:d.P.CThR??d.P.CTh,Peak:d.P.Peak,cal:!!cal};
+    if(!c.params) c.params={ver:window.SP_VERSION||'',Flip:d.P.Flip,CThL:d.P.CThL??d.P.CTh,CThR:d.P.CThR??d.P.CTh,Peak:d.P.Peak,cal:!!cal};
     c.rows.push([(d.lt-c.t0).toFixed(3),r.x,r.y,r.z,r.seq,d.th.toFixed(1),(d.base??0).toFixed(1),Math.round(d.F),'',PH[phase()]||'']);
     if(c.rows.length>60000) this.stop('太長');            // ~20 min
     if(phase()==='FINISHED' && !c.saved){ c.saved=true; this.save(c,'比賽結束'); }
@@ -138,7 +138,7 @@ const rec={cur:null,
 function download(take){
   const ts=take.date.slice(0,19).replace(/[:T]/g,'-');
   const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([take.csv],{type:'text/csv'}));
-  a.download=`paddle-game-${ts}-L${take.L}-R${take.R}.csv`; document.body.appendChild(a); a.click(); a.remove();
+  a.download=`paddle-game-${ts}-L${take.L}-R${take.R}${take.params&&take.params.ver?"-v"+take.params.ver.replace(/\D/g,""):""}.csv`; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(()=>URL.revokeObjectURL(a.href),5000);
 }
 state.downloadLast=()=>{ if(state.lastTake) download(state.lastTake); };
