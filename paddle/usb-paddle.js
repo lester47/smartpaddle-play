@@ -35,6 +35,11 @@ const css=`
 #spPadHelp ol{margin:6px 0;padding-left:20px}
 #spPadBig{position:fixed;z-index:59;left:25%;top:40%;transform:translate(-50%,-50%);font:800 64px/1 system-ui,sans-serif;color:#fff;text-shadow:0 2px 12px rgba(0,0,0,.6);pointer-events:none;opacity:0;transition:opacity .25s}
 #spPadBig.show{opacity:1}
+.d-m.d-force .bar{flex-basis:100%;height:5px;border-radius:3px;background:rgba(255,255,255,.15);overflow:hidden;margin-top:2px}
+.d-m.d-force .bar u{display:block;height:100%;width:0;background:#4fd1b5;transition:width .2s}
+.d-m.d-force.hi b{color:#ffb27a}.d-m.d-force.hi .bar u{background:#ff9a4a}
+.d-m.d-force.old{opacity:.5}
+.d-m.d-force.lo b{color:#9fb2bf}.d-m.d-force.lo .bar u{background:#7d8f99}
 #spPadBig.ask{top:24%;font:800 34px/1.35 system-ui,"PingFang TC","Microsoft JhengHei",sans-serif;text-align:center;white-space:nowrap}
 `;
 const st=document.createElement('style'); st.textContent=css; document.head.appendChild(st);
@@ -90,6 +95,27 @@ state.askA=()=>{ waitA=true; clearTimeout(bigT);
   big.classList.add('ask','show'); };
 setInterval(()=>{ if(waitA && (phase()!=='IDLE' || !state.connected)){ waitA=false; big.classList.remove('show'); } },200);
 
+/* ---------- 力度 on the in-game dashboard (Lester 2026-12-03) ----------
+   One extra cell in each player's dashboard panel, under 划槳頻率: the last real-paddle stroke's strength
+   (0–100, 65 = keyboard). Shown only while a USB paddle is connected; re-added if the game redraws the panel. */
+function dashForce(){
+  for(const id of [1,2]){
+    const pn=document.querySelector('.d-panel.p'+id); if(!pn) continue;
+    let el=pn.querySelector('.d-force');
+    const comp=id===2 && window.__dual && window.__dual.gameMode==='solo';     // computer lane: no paddle
+    if(!state.connected||comp){ if(el) el.remove(); continue; }
+    if(!el){ el=document.createElement('div'); el.className='d-m d-force';
+      el.innerHTML='<b>--</b><i>/ 100</i><span class="bar"><u></u></span><s>力度</s>';
+      const before=pn.querySelector('.d-pending'); if(before) pn.insertBefore(el,before); else pn.appendChild(el); }
+    const v=state.force[id], has=v!=null, stale=has && !(stream.p[id] && performance.now()-stream.p[id].lastAt<3000);
+    const txt=has?String(v):'--', b=el.querySelector('b'); if(b.textContent!==txt) b.textContent=txt;
+    el.querySelector('u').style.width=(has?v:0)+'%';
+    el.classList.toggle('hi',has&&v>=80); el.classList.toggle('lo',has&&v<50); el.classList.toggle('old',stale);
+    el.title=id===1||stream.p[2]?'上一下的力度（65＝跟鍵盤一樣，100＝最大）':'';
+  }
+}
+setInterval(dashForce,200);
+
 /* ---------- stream ---------- */
 // Default mapping tested by Lester on the real paddle 2026-12-02 (Flip off = left blade in water → 左槳).
 // New storage key so an old swap from the first release does not invert the new default.
@@ -125,7 +151,7 @@ const stream=new C.Stream({P,
     // starts with the paddle's 3-2-1, so both reach "go" together and the first strokes count.
     if(m.n<=9){ waitA=false; startFromPaddle(m.id); syncCountdown(m.n,m.id); }
     if(m.n>=1&&m.n<=9) showBig(who+m.n,900);
-    else if(m.n===0){ rc.start(); showBig(who+'開始划！',900); }
+    else if(m.n===0){ rc.start(); state.force[m.id]=null; showBig(who+'開始划！',900); }
     else if(m.n===255){ rc.stop('槳停止'); showBig(who+'槳已停止',1200); }
   }});
 /* Stroke strength → boat speed (Lester 2026-12-03). The game adds speed 0.35 + 0.45 × strength per stroke;
