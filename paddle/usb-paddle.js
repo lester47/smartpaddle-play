@@ -48,8 +48,8 @@ help.innerHTML=`<b>用真的槳划左邊的船（P1）</b>
 <li>划完按槳上的 <b>A</b> 停止傳送。</li>
 </ol>
 左邊入水＝左槳、右邊入水＝右槳。如果左右剛好相反，按這裡：<button id="spPadSwap" style="font:inherit;cursor:pointer">⇄ 左右對調</button> <span id="spPadSwapSt"></span><br>鍵盤 A／D 一樣可以用。
-<div style="margin-top:10px;border-top:1px solid #35535c;padding-top:8px"><b>🎯 左右校正</b>：量你這支槳左右各傾斜幾度、放平時偏幾度，自動調整左右門檻。<br>
-<button id="spCalGo" style="font:inherit;cursor:pointer">開始校正</button> <button id="spCalClr" style="font:inherit;cursor:pointer">清除校正</button>
+<div style="margin-top:10px;border-top:1px solid #35535c;padding-top:8px"><b>⚡ 一鍵校正</b>：用你最近 3 場的槳資料，自動找出最適合你的判斷門檻（那幾場要左右交替划、每場至少 40 下）。只有明顯變好才會改。<br>
+<button id="spCalGo" style="font:inherit;cursor:pointer">⚡ 一鍵校正</button> <button id="spCalClr" style="font:inherit;cursor:pointer">還原預設</button>
 <div id="spCalSt" style="margin-top:4px;color:#bfe9df"></div></div>
 <div style="margin-top:10px;border-top:1px solid #35535c;padding-top:8px"><b>槳資料紀錄</b>（存在這台電腦，最近 30 段）
 <div id="spRecList" style="max-height:180px;overflow:auto;margin-top:4px;font-size:13px"></div></div>`;
@@ -83,16 +83,16 @@ setInterval(render,100);
 let swapped=false; try{ swapped=localStorage.getItem('smartpaddle.paddleSwap2')==='1'; }catch(e){}
 if(qs.get('flip')==='1') swapped=true;
 const P={Flip:swapped};
-const CAL_KEY='smartpaddle.paddleCal';
-let cal=null; try{ cal=JSON.parse(localStorage.getItem(CAL_KEY)||'null'); }catch(e){}
-function applyCal(c){ P.CThL=c?c.CThL:undefined; P.CThR=c?c.CThR:undefined; P.Base0=c?c.base:undefined; P.Peak=c?c.Peak:C.DEF.Peak;
-  for(const id in stream.p){ const d=stream.p[id].det; Object.assign(d.P,{CThL:P.CThL,CThR:P.CThR,Base0:P.Base0,Peak:P.Peak}); if(c) d.base=c.base; } }
-if(cal){ P.CThL=cal.CThL; P.CThR=cal.CThR; P.Base0=cal.base; P.Peak=cal.Peak; }
+const CAL_KEY='smartpaddle.paddleCal2';             // v2: one-click auto-tune from a recorded race
+const TUNE=['CTh','CenterTau','Peak'];
+let cal=null; try{ cal=JSON.parse(localStorage.getItem(CAL_KEY)||'null'); localStorage.removeItem('smartpaddle.paddleCal'); }catch(e){}
+function applyCal(c){ for(const k of TUNE) P[k]=c?c[k]:C.DEF[k];
+  for(const id in stream.p){ const d=stream.p[id].det; for(const k of TUNE) d.P[k]=P[k]; } }
+if(cal) for(const k of TUNE) P[k]=cal[k];
 const stream=new C.Stream({P,
-  onSample(p,r){ if(p.id!==1) return; if(!p.det.onMiss) p.det.onMiss=m=>rec.mark('x'+m.side); rec.sample(p,r); calib.sample(p); },
+  onSample(p,r){ if(p.id!==1) return; if(!p.det.onMiss) p.det.onMiss=m=>rec.mark('x'+m.side); rec.sample(p,r); },
   onStroke(ev){
     if(ev.id===1) rec.mark(ev.side);
-    if(calib.active) return;                       // calibrating: do not paddle the boat
     const k=KEYS[ev.id]; if(!k) return;
     const [code,key]=k[ev.side]; press(code,key);
     state.used=true; state.strokes[ev.side]++; lastSide=ev.side; sideT=performance.now();
@@ -121,7 +121,7 @@ const rec={cur:null,
   sample(p,r){
     if(!this.cur) this.cur={id:Date.now(),rows:[],L:0,R:0,xL:0,xR:0,t0:null,note:'',params:null};
     const c=this.cur, d=p.det; if(c.t0===null) c.t0=d.lt;
-    if(!c.params) c.params={ver:window.SP_VERSION||'',Flip:d.P.Flip,CThL:d.P.CThL??d.P.CTh,CThR:d.P.CThR??d.P.CTh,Peak:d.P.Peak,cal:!!cal};
+    if(!c.params) c.params={ver:window.SP_VERSION||'',Flip:d.P.Flip,CTh:d.P.CTh,CenterTau:d.P.CenterTau,Peak:d.P.Peak,cal:!!cal};
     c.rows.push([(d.lt-c.t0).toFixed(3),r.x,r.y,r.z,r.seq,d.th.toFixed(1),(d.base??0).toFixed(1),Math.round(d.F),'',PH[phase()]||'']);
     if(c.rows.length>60000) this.stop('太長');            // ~20 min
     if(phase()==='FINISHED' && !c.saved){ c.saved=true; this.save(c,'比賽結束'); }
@@ -154,50 +154,41 @@ async function listTakes(){
 help.addEventListener('click',e=>{ const b=e.target.closest('[data-dl]'); if(b){ b.blur(); download(takes[+b.dataset.dl]); } });
 setTimeout(listTakes,0);
 
-/* ---------- calibration: hold still, 5 left strokes, 5 right strokes → per-side thresholds ---------- */
-const calib={active:false,step:'',t0:0,rest:[],ex:null,peaks:{L:[],R:[]},F:{L:[],R:[]},timer:0,
-  begin(){
-    const p=stream.p[1]; if(!p || performance.now()-p.lastAt>2000){ this.say('槳沒有在傳：先按槳上的 A，倒數完再按「開始校正」。'); return; }
-    Object.assign(this,{active:true,step:'rest',t0:performance.now(),rest:[],ex:null,peaks:{L:[],R:[]},F:{L:[],R:[]}});
-    this.say('① 槳拿平、不要動，2 秒…'); showBig('拿穩不動',1500);
-    clearTimeout(this.timer); this.timer=setTimeout(()=>{ if(this.active){ this.active=false; this.say('超過 40 秒沒完成，已取消。'); } },40000);
-  },
-  sample(p){
-    if(!this.active) return;
-    const d=p.det, raw=d.raw;
-    if(this.step==='rest'){
-      if(d.F<250) this.rest.push(raw); else if(this.rest.length<50) this.rest=[];
-      if(this.rest.length>=100){ this.base=this.rest.reduce((a,b)=>a+b,0)/this.rest.length; this.step='L'; this.say(`② 放平時偏 ${this.base.toFixed(1)}°。現在<b>划左槳 5 下</b>（只划左邊）…`); showBig('划左槳 5 下',1200); }
-      return;
-    }
-    const th=raw-this.base, a=Math.abs(th), side=th>0?'R':'L';
-    if(!this.ex){ if(a>=6 && side===this.step) this.ex={pk:a,F:d.F}; return; }
-    this.ex.pk=Math.max(this.ex.pk,a); this.ex.F=Math.max(this.ex.F,d.F);
-    if(a<=Math.max(3,0.5*this.ex.pk) || side!==this.step){
-      this.peaks[this.step].push(this.ex.pk); this.F[this.step].push(this.ex.F); this.ex=null;
-      const n=this.peaks[this.step].length;
-      showBig((this.step==='L'?'左 ':'右 ')+n,500);
-      if(n>=5){ if(this.step==='L'){ this.step='R'; this.say('③ 很好！現在<b>划右槳 5 下</b>（只划右邊）…'); showBig('划右槳 5 下',1200); } else this.finish(); }
-    }
-  },
-  finish(){
-    this.active=false; clearTimeout(this.timer);
-    const med=a=>{ const b=[...a].sort((x,y)=>x-y); return b[b.length>>1]; }, clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
-    const mL=med(this.peaks.L), mR=med(this.peaks.R), fMin=Math.min(med(this.F.L),med(this.F.R));
-    cal={base:+this.base.toFixed(1),CThL:+clamp(0.4*mL,6,15).toFixed(1),CThR:+clamp(0.4*mR,6,15).toFixed(1),Peak:Math.round(clamp(0.5*fMin,250,500)),
-         tiltL:+mL.toFixed(1),tiltR:+mR.toFixed(1),FL:Math.round(med(this.F.L)),FR:Math.round(med(this.F.R)),date:new Date().toISOString()};
-    try{ localStorage.setItem(CAL_KEY,JSON.stringify(cal)); }catch(e){}
-    applyCal(cal); calLabel(); showBig('校正完成',1200);
-  },
-  say(h){ const e=$('spCalSt'); if(e) e.innerHTML=h; },
-};
-function calLabel(){ calib.say(cal? `已校正（${new Date(cal.date).toLocaleDateString('zh-TW')}）：放平偏 ${cal.base}°；左槳平均斜 ${cal.tiltL}° → 門檻 ${cal.CThL}°；右槳平均斜 ${cal.tiltR}° → 門檻 ${cal.CThR}°；力量門檻 ${cal.Peak}` : '目前沒有校正（左右門檻都是 10°）。'); }
+/* ---------- one-click calibration: replay the latest race with a few settings, keep the one that alternates best ---------- */
+function parseTake(t){ return t.csv.trim().split('\n').slice(1).map(l=>{ const v=l.split(','); return [+v[0],+v[1],+v[2],+v[3]]; }); }
+function replay(rows,cfg){ const ev=[]; const d=new C.Detector(Object.assign({},P,cfg),e=>ev.push(e.side)); for(const r of rows) d.push(r[0],r[1],r[2],r[3]);
+  let e=0; for(let i=1;i<ev.length;i++) if(ev[i]===ev[i-1]) e++; return {n:ev.length,errs:e}; }
+async function autoTune(){
+  const all=(await dbAll()).sort((a,b)=>b.id-a.id);
+  const takes=all.filter(t=>t.L+t.R>=40).slice(0,3);                 // last 3 races together: one race alone over-fits
+  if(!takes.length) return {ok:false,msg:'還沒有夠長的紀錄：先用真槳左右交替划一場（至少 40 下），再按一鍵校正。'};
+  const sets=takes.map(parseTake);
+  const sum=cfg=>sets.map(r=>replay(r,cfg)).reduce((a,b)=>({n:a.n+b.n,errs:a.errs+b.errs}),{n:0,errs:0});
+  const def={CTh:C.DEF.CTh,CenterTau:C.DEF.CenterTau,Peak:C.DEF.Peak};
+  const base=sum(def); let best={cfg:def,...base,dist:0};
+  for(const CTh of [7,8,9,10,12]) for(const CenterTau of [2,3]) for(const Peak of [400,500]){   // narrower grid: τ1.5 / force 300 made phantom strokes on same-side runs
+    const cfg={CTh,CenterTau,Peak}, r=sum(cfg);
+    if(r.n<base.n*0.95 || r.n>base.n*1.1) continue;                 // must not lose strokes or invent many
+    const dist=Math.abs(CTh-10)/2+Math.abs(CenterTau-2)+Math.abs(Peak-500)/200;   // prefer settings close to the defaults
+    if(r.errs<best.errs || (r.errs===best.errs && dist<best.dist)) best={cfg,...r,dist};
+  }
+  const worth=best.errs<=base.errs-2 && best.errs<=base.errs*0.7;    // only change when it clearly helps
+  cal={...(worth?best.cfg:def),before:{n:base.n,errs:base.errs},after:worth?{n:best.n,errs:best.errs}:{n:base.n,errs:base.errs},
+       races:takes.length,from:takes[0].date,kept:!worth,date:new Date().toISOString()};
+  try{ localStorage.setItem(CAL_KEY,JSON.stringify(cal)); }catch(e){}
+  applyCal(cal); calLabel(); return {ok:true,cal};
+}
+function calSay(h){ const e=$('spCalSt'); if(e) e.innerHTML=h; }
+function calLabel(){ calSay(cal? `已校正（用最近 ${cal.races} 場，${new Date(cal.date).toLocaleString('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}）：${cal.kept?'目前設定已經是最適合的，沒有改。':''}門檻 ${cal.CTh}°、中心線 ${cal.CenterTau} 秒、力量 ${cal.Peak}。重算這幾場：左右沒交替 ${cal.before.errs} 次 → ${cal.after.errs} 次（共 ${cal.after.n} 下）`
+  : `目前用預設：門檻 ${C.DEF.CTh}°、中心線 ${C.DEF.CenterTau} 秒、力量 ${C.DEF.Peak}。`); }
+async function runAutoTune(){ calSay('計算中…'); const r=await autoTune(); if(!r.ok) calSay(r.msg); else showBig('校正完成',1200); return r; }
 help.addEventListener('click',e=>{
-  if(e.target.id==='spCalGo'){ e.target.blur(); calib.begin(); }
+  if(e.target.id==='spCalGo'){ e.target.blur(); runAutoTune(); }
   else if(e.target.id==='spCalClr'){ e.target.blur(); cal=null; try{ localStorage.removeItem(CAL_KEY); }catch(_){} applyCal(null); calLabel(); }
 });
 setTimeout(calLabel,0);
-state.calib=calib; state.rec=rec; state.listTakes=listTakes;
+state.autoTune=runAutoTune;
+state.rec=rec; state.listTakes=listTakes;
 state.feed=t=>stream.feed(t);      // for tests: window.__spPaddle.feed("P1,...\n")
 state.stream=stream;
 

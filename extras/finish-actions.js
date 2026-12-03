@@ -32,13 +32,17 @@ function render(d){
   box.innerHTML=`<button class="again" data-a="again">↻ 再玩一次</button>`+
     (nx?`<button class="up" data-a="up">▲ 升級：${NAME[nx]}<small>${w?'你贏了！挑戰更快的電腦':'電腦會划得更快'}</small></button>`:'')+
     `<button data-a="menu">換玩法／場景</button>`+
-    (take?`<button data-a="dl" title="這場的槳三軸資料（CSV）">⬇ 槳資料<small style="display:block;font-size:12px;font-weight:600;opacity:.85">左 ${take.L}・右 ${take.R}</small></button>`:'');
+    (take?`<button data-a="dl" title="這場的槳三軸資料（CSV）">⬇ 槳資料<small style="display:block;font-size:12px;font-weight:600;opacity:.85">左 ${take.L}・右 ${take.R}</small></button>`+
+     `<button data-a="tune" title="用這場資料自動調整判斷門檻">⚡ 一鍵校正<small style="display:block;font-size:12px;font-weight:600;opacity:.85">用最近 3 場</small></button>`:'');
 }
 box.addEventListener('click',e=>{
   const b=e.target.closest('button'); if(!b) return; b.blur();
   const d=window.__dual; if(!d) return;
   const a=b.dataset.a;
   if(a==='dl'){ window.__spPaddle&&window.__spPaddle.downloadLast(); return; }
+  if(a==='tune'){ const pad=window.__spPaddle; if(!pad||!pad.autoTune) return; b.disabled=true; b.firstChild.textContent='計算中…';
+    pad.autoTune().then(r=>{ const sm=b.querySelector('small'); b.firstChild.textContent=r.ok?(r.cal.kept?'✓ 已是最佳':'✓ 已校正'):'⚡ 一鍵校正';
+      if(sm) sm.textContent=r.ok?`沒交替 ${r.cal.before.errs}→${r.cal.after.errs} 次`:'這場太短'; }); return; }
   if(a==='again'){ d.playStartPause(); }
   else if(a==='menu'){ d.setMenu({initial:false,choice:d.gameMode}); }
   else if(a==='up'){ const nx=nextLevel(d); if(!nx) return;
