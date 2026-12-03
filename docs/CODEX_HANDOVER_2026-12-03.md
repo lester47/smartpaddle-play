@@ -54,3 +54,7 @@ Recommended proper port for the menu redesign (so anchors stop breaking):
 - **Force → speed** → add an optional `intensity` (0.35–1.0) to the stroke input contract; core already uses `0.35 + 0.45×intensity`. Then remove the speed add-on in `usb-paddle.js` and pass intensity instead.
 - **Dashboard / finish actions / countdown sync** → either keep as add-ons (they only need the `window.__dual` API to stay stable), or port into the React HUD/menu. If the menu redesign renames or removes any of `setGameMode`, `playStartPause`, `setMenu`, `menuOpen`, `gameMode`, `computer.level`, `sim.state.players[].{speed,heading,strokeCount}`, the add-ons break, so keep those names or update the add-ons too.
 - Keep the guide link target `guide/` and the menu's course/level/theme choices, because the guide page describes them.
+
+## 5. Update 22:45 (Lester): course options are now 50 / 100 / 200 / 400 m
+
+Patched directly in the built `index.html` (not in source): `COURSES` became `[50,100,200,400]` and the tooltip map gained `50:"極短示範"` (300 removed). **Codex: make the same change in `src/core/course.ts` and the GameMenu course tooltip map in your source branch**, or the next rebuild brings 300 m back. `guide/index.html` table updated to match. A saved 300 falls back to the default 200.
