@@ -1,12 +1,13 @@
-/* SmartPaddle game: real micro:bit paddle → P1 strokes (desktop Chrome/Edge, Web Serial).
-   Receiver = method D radio logger (group 89). Each detected left/right stroke presses A / D for P1,
+/* SmartPaddle game: real micro:bit paddles → P1 / P2 strokes (desktop Chrome/Edge, Web Serial).
+   Receiver = method D radio logger (group 89). Each detected left/right stroke presses A / D for P1, J / L for P2
+   (one paddle program for both: button B on the paddle switches its number 1 ↔ 2),
    exactly like the keyboard and the touch buttons. Needs paddle-core.js first. */
 (function(){
 'use strict';
 if(window.__spPaddle) return;
 const C=window.SPPaddle;
-const state=window.__spPaddle={connected:false,used:false,strokes:{L:0,R:0},hz:0,lost:0,bad:0,feed:null};
-const KEYS={1:{L:['KeyA','a'],R:['KeyD','d']}};          // P2 (J/L) comes later
+const state=window.__spPaddle={connected:false,used:false,strokes:{L:0,R:0},strokes2:{L:0,R:0},hz:0,hz2:0,lost:0,bad:0,feed:null};
+const KEYS={1:{L:['KeyA','a'],R:['KeyD','d']},2:{L:['KeyJ','j'],R:['KeyL','l']}};
 const qs=new URLSearchParams(location.search);
 const hasSerial='serial' in navigator;
 if(!hasSerial && qs.get('paddle')!=='1') return;           // phones / Safari / Firefox: no USB paddle
@@ -39,15 +40,16 @@ const st=document.createElement('style'); st.textContent=css; document.head.appe
 const box=document.createElement('div'); box.id='spPad';
 box.innerHTML=`<button id="spPadBtn" title="接收端 micro:bit 插電腦 USB">🛶 連接 USB 槳</button><button id="spPadQ" title="怎麼用">?</button><span class="st" id="spPadSt" style="display:none"></span>`;
 const help=document.createElement('div'); help.id='spPadHelp';
-help.innerHTML=`<b>用真的槳划左邊的船（P1）</b>
+help.innerHTML=`<b>用真的槳划船（P1 左邊、P2 右邊）</b>
 <ol>
 <li>槳上的 micro:bit 燒「方法 D 槳端」，插電腦的 micro:bit 燒「方法 D 接收端」（程式在 <a href="sensor/#code" target="_blank" rel="noopener">感測分析頁</a>）。</li>
 <li>接收端插 USB，按「🛶 連接 USB 槳」，選 micro:bit 的序列埠。（MakeCode 網頁或感測頁如果正連著它，要先關掉。）</li>
+<li>兩支槳燒同一個槳端程式。開機顯示 1＝P1；按槳上的 <b>B</b> 換成 2＝P2（再按一次回 1）。只有停止傳送時才能換。P2 槳一按 A，遊戲會自動換成雙人對戰。</li>
 <li>按槳上的 <b>A</b>：遊戲跟著倒數 3、2、1 就開始比賽，不用按空白鍵。比賽結束後，槳按 A 停止、再按一次 A，就會再比一場。</li>
 <li>槳往左邊壓下去划＝左槳（A），往右邊划＝右槳（D）。左右交替船才會直直往前。</li>
 <li>划完按槳上的 <b>A</b> 停止傳送。</li>
 </ol>
-左邊入水＝左槳、右邊入水＝右槳。如果左右剛好相反，按這裡：<button id="spPadSwap" style="font:inherit;cursor:pointer">⇄ 左右對調</button> <span id="spPadSwapSt"></span><br>鍵盤 A／D 一樣可以用。
+左邊入水＝左槳、右邊入水＝右槳。如果左右剛好相反，按這裡：<button id="spPadSwap" style="font:inherit;cursor:pointer">⇄ 左右對調</button> <span id="spPadSwapSt"></span><br>鍵盤 A／D（P1）、J／L（P2）一樣可以用。
 <div style="margin-top:10px;border-top:1px solid #35535c;padding-top:8px"><b>⚡ 一鍵校正</b>：用你最近 3 場的槳資料，自動找出最適合你的判斷門檻（那幾場要左右交替划、每場至少 40 下）。只有明顯變好才會改。<br>
 <button id="spCalGo" style="font:inherit;cursor:pointer">⚡ 一鍵校正</button> <button id="spCalClr" style="font:inherit;cursor:pointer">還原預設</button>
 <div id="spCalSt" style="margin-top:4px;color:#bfe9df"></div></div>
@@ -61,20 +63,22 @@ let bigT=0;
 function showBig(txt,ms){ big.textContent=txt; big.classList.add('show'); clearTimeout(bigT); bigT=setTimeout(()=>big.classList.remove('show'),ms||700); }
 box.querySelector('#spPadQ').onclick=()=>help.classList.toggle('show');
 
-let lastSide='', sideT=0, port=null, reader=null, alive=false;
+let lastSide={1:'',2:''}, sideT={1:0,2:0}, port=null, reader=null, alive=false;
 function render(){
   const s=$('spPadSt'); if(!s) return;
   if(!state.connected){ s.style.display='none'; box.className=''; $('spPadBtn').textContent='🛶 連接 USB 槳'; return; }
   s.style.display='';
   $('spPadBtn').textContent='中斷';
-  const now=performance.now(), p=stream.p[1];
-  const fresh=p && now-p.lastAt<600;
-  box.className=fresh?'on':'warn';
-  const msg=!p? '已連接・按槳上的 A 開始' : fresh? `P1 槳 ${state.hz} 筆/秒` : '槳沒有在傳・按槳上的 A';
-  const side=(now-sideT<450)?lastSide:'';
-  s.innerHTML=`<span class="dot"></span>${msg}<span class="side ${side}">${side==='L'?'左槳':side==='R'?'右槳':'左 '+state.strokes.L+'・右 '+state.strokes.R}</span>`;
+  const now=performance.now(), p=stream.p[1], p2=stream.p[2];
+  const fresh=p && now-p.lastAt<600, fresh2=p2 && now-p2.lastAt<600;
+  box.className=(fresh||fresh2)?'on':'warn';
+  const one=(id,pp,f,hz,st)=>{ const side=(now-sideT[id]<450)?lastSide[id]:'';
+    return (f? `P${id} 槳 ${hz} 筆/秒` : `P${id} 沒有在傳・按槳上的 A`)+`<span class="side ${side}">${side==='L'?'左槳':side==='R'?'右槳':'左 '+st.L+'・右 '+st.R}</span>`; };
+  const parts=[]; if(p) parts.push(one(1,p,fresh,state.hz,state.strokes)); if(p2) parts.push(one(2,p2,fresh2,state.hz2,state.strokes2));
+  s.innerHTML=`<span class="dot"></span>`+(parts.length? parts.join('　') : '已連接・按槳上的 A 開始');
 }
-setInterval(()=>{ const p=stream.p[1]; if(p){ state.hz=Math.round((p.got-(p._g||0))*2); p._g=p.got; state.lost=p.lost; } state.bad=stream.bad; },500);
+setInterval(()=>{ for(const id of [1,2]){ const p=stream.p[id]; if(!p) continue; const hz=Math.round((p.got-(p._g||0))*2); p._g=p.got;
+  if(id===1){ state.hz=hz; state.lost=p.lost; } else { state.hz2=hz; state.lost2=p.lost; } } state.bad=stream.bad; },500);
 setInterval(render,100);
 
 /* ---------- stream ---------- */
@@ -90,36 +94,44 @@ function applyCal(c){ for(const k of TUNE) P[k]=c?c[k]:C.DEF[k];
   for(const id in stream.p){ const d=stream.p[id].det; for(const k of TUNE) d.P[k]=P[k]; } }
 if(cal) for(const k of TUNE) P[k]=cal[k];
 const stream=new C.Stream({P,
-  onSample(p,r){ if(p.id!==1) return; if(!p.det.onMiss) p.det.onMiss=m=>rec.mark('x'+m.side); rec.sample(p,r); },
+  onSample(p,r){ const rc=recs[p.id]; if(!rc) return; if(!p.det.onMiss) p.det.onMiss=m=>rc.mark('x'+m.side); rc.sample(p,r); },
   onStroke(ev){
-    if(ev.id===1) rec.mark(ev.side);
     const k=KEYS[ev.id]; if(!k) return;
+    recs[ev.id].mark(ev.side);
     const [code,key]=k[ev.side]; press(code,key);
-    state.used=true; state.strokes[ev.side]++; lastSide=ev.side; sideT=performance.now();
+    state.used=true; (ev.id===1?state.strokes:state.strokes2)[ev.side]++; lastSide[ev.id]=ev.side; sideT[ev.id]=performance.now();
   },
   onMark(m){
-    if(m.id!==1) return;
+    if(!KEYS[m.id]) return;
+    const rc=recs[m.id], who=m.id===2?'P2 ':'';
     // The paddle's A starts the race by itself (Lester 2026-12-03: no Space needed): the game's own 3-second countdown
     // starts with the paddle's 3-2-1, so both reach "go" together and the first strokes count.
-    if(m.n<=9){ startFromPaddle(); syncCountdown(m.n); }
-    if(m.n>=1&&m.n<=9) showBig(String(m.n),900);
-    else if(m.n===0){ rec.start(); showBig('開始划！',900); }
-    else if(m.n===255){ rec.stop('槳停止'); showBig('槳已停止',1200); }
+    if(m.n<=9){ startFromPaddle(m.id); syncCountdown(m.n,m.id); }
+    if(m.n>=1&&m.n<=9) showBig(who+m.n,900);
+    else if(m.n===0){ rc.start(); showBig(who+'開始划！',900); }
+    else if(m.n===255){ rc.stop('槳停止'); showBig(who+'槳已停止',1200); }
   }});
-function startFromPaddle(){
+function startFromPaddle(id){
   const d=window.__dual; if(!d||!d.sim) return;
+  let ph=d.sim.state.phase;
+  if(ph==='RUNNING'||ph==='COUNTDOWN') return;                               // the other paddle already started this race
+  // A P2 paddle means two real players: switch "vs computer" to two-player before starting.
   if(d.menuOpen){ const ok=document.querySelector('[data-act=apply]'); if(ok) ok.click(); else return; }   // menu open: confirm the current choice
-  const ph=d.sim.state.phase;
+  if(id===2 && d.gameMode==='solo') d.setGameMode('dual');
+  ph=d.sim.state.phase;
   if(ph==='IDLE'||ph==='FINISHED'||ph==='PAUSED') d.playStartPause();      // FINISHED → new race, PAUSED → continue
 }
 // The paddle only starts sending at its own "0", and its 3-2-1 is slower than the game's 3 s (LED digits + 0.9 s pauses),
 // so the game used to say GO (and the computer started) about a second before the player could paddle.
 // Now the game's countdown follows the paddle's marks: it shows the paddle's number, waits for the next mark,
 // and switches to RUNNING exactly at the paddle's "0". If marks stop coming, it carries on by itself after 2 s.
-const cd={hold:null,at:0};
-function syncCountdown(n){
+// With two paddles the countdown follows the paddle that started it (the other one is ignored until the next race).
+const cd={hold:null,at:0,owner:0};
+function syncCountdown(n,id){
   const d=window.__dual, sim=d&&d.sim; if(!sim||sim.state.phase!=='COUNTDOWN') return;
-  cd.at=performance.now();
+  const now=performance.now();
+  if(cd.owner && cd.owner!==id && now-cd.at<2000) return;
+  cd.owner=id; cd.at=now;
   if(n>=1&&n<=3){ sim.countdown=n; cd.hold=n-1+0.3; }
   else if(n===0){ sim.countdown=1e-9; cd.hold=null; }
 }
@@ -142,10 +154,11 @@ async function dbAll(){ try{ const db=await idb(); return await new Promise(res=
 async function dbPut(t){ try{ const db=await idb(); await new Promise(res=>{ const tx=db.transaction(STORE,'readwrite'); tx.objectStore(STORE).put(t); tx.oncomplete=res; tx.onerror=res; });
   const all=(await dbAll()).sort((a,b)=>a.id-b.id); if(all.length>KEEP){ const tx=db.transaction(STORE,'readwrite'); for(const o of all.slice(0,all.length-KEEP)) tx.objectStore(STORE).delete(o.id); } }catch(e){} }
 const PH={IDLE:'I',COUNTDOWN:'C',RUNNING:'R',PAUSED:'P',FINISHED:'F'};
-const rec={cur:null,
+let lastTakeId=0;   // two paddles can start in the same millisecond: keep take ids unique
+function makeRec(pid){ return {pid,cur:null,
   start(){ this.stop('新的一段'); },
   sample(p,r){
-    if(!this.cur) this.cur={id:Date.now(),rows:[],L:0,R:0,xL:0,xR:0,t0:null,note:'',params:null};
+    if(!this.cur) this.cur={id:(lastTakeId=Math.max(Date.now(),lastTakeId+1)),rows:[],L:0,R:0,xL:0,xR:0,t0:null,note:'',params:null};
     const c=this.cur, d=p.det; if(c.t0===null) c.t0=d.lt;
     if(!c.params) c.params={ver:window.SP_VERSION||'',Flip:d.P.Flip,CTh:d.P.CTh,CenterTau:d.P.CenterTau,Peak:d.P.Peak,cal:!!cal};
     c.rows.push([(d.lt-c.t0).toFixed(3),r.x,r.y,r.z,r.seq,d.th.toFixed(1),(d.base??0).toFixed(1),Math.round(d.F),'',PH[phase()]||'']);
@@ -155,16 +168,17 @@ const rec={cur:null,
   mark(lbl){ const c=this.cur; if(!c||!c.rows.length) return; const row=c.rows[c.rows.length-1]; row[8]=row[8]?row[8]+'|'+lbl:lbl;
     if(lbl==='L'||lbl==='R') c[lbl]++; else if(lbl==='xL') c.xL++; else if(lbl==='xR') c.xR++; },
   stop(why){ const c=this.cur; this.cur=null; if(c && c.rows.length>=50) this.save(c,why); },
-  save(c,why){ const d=window.__dual, pl=d&&d.lastRace&&d.lastRace.players&&d.lastRace.players.find(x=>x.id==='p1');
-    const take={id:c.id,date:new Date(c.id).toISOString(),why,n:c.rows.length,dur:+(c.rows.length*0.02).toFixed(1),L:c.L,R:c.R,xL:c.xL,xR:c.xR,params:c.params,
+  save(c,why){ const d=window.__dual, pl=d&&d.lastRace&&d.lastRace.players&&d.lastRace.players.find(x=>x.id==='p'+pid);
+    const take={id:c.id,pid,date:new Date(c.id).toISOString(),why,n:c.rows.length,dur:+(c.rows.length*0.02).toFixed(1),L:c.L,R:c.R,xL:c.xL,xR:c.xR,params:c.params,
       game:pl&&pl.strokeCount?{L:pl.strokeCount.left,R:pl.strokeCount.right}:null,
       csv:'Time (seconds),x,y,z,seq,theta,base,F,stroke,phase\n'+c.rows.map(r=>r.join(',')).join('\n')+'\n'};
-    state.lastTake=take; dbPut(take).then(listTakes); },
-};
+    if(pid===1||!state.lastTake||Date.now()-state.lastTake.id>20*60000) state.lastTake=take; dbPut(take).then(listTakes); },
+}; }
+const recs={1:makeRec(1),2:makeRec(2)}, rec=recs[1];
 function download(take){
   const ts=take.date.slice(0,19).replace(/[:T]/g,'-');
   const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([take.csv],{type:'text/csv'}));
-  a.download=`paddle-game-${ts}-L${take.L}-R${take.R}${take.params&&take.params.ver?"-v"+take.params.ver.replace(/\D/g,""):""}.csv`; document.body.appendChild(a); a.click(); a.remove();
+  a.download=`paddle-game-${take.pid===2?'P2-':''}${ts}-L${take.L}-R${take.R}${take.params&&take.params.ver?"-v"+take.params.ver.replace(/\D/g,""):""}.csv`; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(()=>URL.revokeObjectURL(a.href),5000);
 }
 state.downloadLast=()=>{ if(state.lastTake) download(state.lastTake); };
@@ -174,7 +188,7 @@ async function listTakes(){
   const el=$('spRecList'); if(!el) return;
   el.innerHTML=takes.length? takes.map((t,i)=>`<div style="display:flex;gap:6px;align-items:center;margin:2px 0">`+
     `<button data-dl="${i}" style="font:inherit;cursor:pointer">⬇</button>`+
-    `<span>${new Date(t.id).toLocaleString('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}・${t.dur} 秒・左 ${t.L} 右 ${t.R}${(t.xL||t.xR)?`・太輕 左${t.xL} 右${t.xR}`:''}</span></div>`).join('')
+    `<span>${new Date(t.id).toLocaleString('zh-TW',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})}・${t.pid===2?'P2・':''}${t.dur} 秒・左 ${t.L} 右 ${t.R}${(t.xL||t.xR)?`・太輕 左${t.xL} 右${t.xR}`:''}</span></div>`).join('')
     : '還沒有紀錄。用真槳玩一場就會自動存。';
 }
 help.addEventListener('click',e=>{ const b=e.target.closest('[data-dl]'); if(b){ b.blur(); download(takes[+b.dataset.dl]); } });
@@ -186,7 +200,7 @@ function replay(rows,cfg){ const ev=[]; const d=new C.Detector(Object.assign({},
   let e=0; for(let i=1;i<ev.length;i++) if(ev[i]===ev[i-1]) e++; return {n:ev.length,errs:e}; }
 async function autoTune(){
   const all=(await dbAll()).sort((a,b)=>b.id-a.id);
-  const takes=all.filter(t=>t.L+t.R>=40).slice(0,3);                 // last 3 races together: one race alone over-fits
+  const takes=all.filter(t=>t.pid!==2&&t.L+t.R>=40).slice(0,3);   // P1's races (P2 shares the result)                 // last 3 races together: one race alone over-fits
   if(!takes.length) return {ok:false,msg:'還沒有夠長的紀錄：先用真槳左右交替划一場（至少 40 下），再按一鍵校正。'};
   const sets=takes.map(parseTake);
   const sum=cfg=>sets.map(r=>replay(r,cfg)).reduce((a,b)=>({n:a.n+b.n,errs:a.errs+b.errs}),{n:0,errs:0});
@@ -214,7 +228,7 @@ help.addEventListener('click',e=>{
 });
 setTimeout(calLabel,0);
 state.autoTune=runAutoTune;
-state.rec=rec; state.listTakes=listTakes;
+state.rec=rec; state.recs=recs; state.listTakes=listTakes;
 state.feed=t=>stream.feed(t);      // for tests: window.__spPaddle.feed("P1,...\n")
 state.stream=stream;
 
@@ -228,7 +242,7 @@ async function connect(){
   try{ while(alive){ const {value,done}=await reader.read(); if(done) break; if(value) stream.feed(value); } }catch(e){}
   try{ reader.releaseLock(); }catch(e){}
   await closed; try{ await port.close(); }catch(e){}
-  state.connected=false; alive=false; rec.stop('中斷連線'); render();
+  state.connected=false; alive=false; recs[1].stop('中斷連線'); recs[2].stop('中斷連線'); render();
 }
 async function disconnect(){ alive=false; try{ await reader.cancel(); }catch(e){} }
 box.querySelector('#spPadBtn').onclick=e=>{ e.currentTarget.blur(); connect(); };

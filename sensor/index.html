@@ -96,7 +96,7 @@ td select{font:inherit;font-size:13px;padding:2px 4px;border:1px solid var(--lin
 </head>
 <body>
 <header>
-  <h1>划槳感測分析 · micro:bit 三軸加速度<span id="spVersion" style="font-size:13px;font-weight:600;opacity:.7;margin-left:10px">版本 2026-12-03 17:50</span></h1>
+  <h1>划槳感測分析 · micro:bit 三軸加速度<span id="spVersion" style="font-size:13px;font-weight:600;opacity:.7;margin-left:10px">版本 2026-12-03 18:00</span></h1>
   <p>micro:bit 連續傳資料時即時判斷，或上傳記錄好的檔案再分析：每一下是「有效左槳」、「有效右槳」還是「無效」。</p>
 </header>
 <main>
@@ -158,10 +158,12 @@ td select{font:inherit;font-size:13px;padding:2px 4px;border:1px solid var(--lin
   </ol>
   <div class="prog">
     <div class="row"><b>方法 D：槳上的 micro:bit 無線廣播 → 電腦端 micro:bit 接收（建議；不用加擴充）</b></div>
-    <p class="hint">兩片 micro:bit 用內建的無線電（radio，和藍牙同一個 2.4 GHz 晶片）互傳，比藍牙快：每秒 50 筆。槳上那片裝電池盒，按 A 倒數 3、2、1 後開始廣播，再按 A 停止；接收端用 USB 線插電腦，用電腦版 Chrome 或 Edge 按上方「連接 USB」。每筆都有編號，網頁會算出掉了幾筆。無線電群組是 89，不會和比賽用的 P1／P2（群組 88）互相干擾。第二支槳把 <code>PADDLE_ID</code> 改成 2。</p>
+    <p class="hint">兩片 micro:bit 用內建的無線電（radio，和藍牙同一個 2.4 GHz 晶片）互傳，比藍牙快：每秒 50 筆。槳上那片裝電池盒，按 A 倒數 3、2、1 後開始廣播，再按 A 停止；接收端用 USB 線插電腦，用電腦版 Chrome 或 Edge 按上方「連接 USB」。每筆都有編號，網頁會算出掉了幾筆。無線電群組是 89，不會和比賽用的 P1／P2（群組 88）互相干擾。P1、P2 用同一支程式：開機是 1，按槳上的 <b>B</b> 換成 2（只有停止傳送時能換）。</p>
     <div class="row"><b>D-1 槳端</b><button class="copy" data-for="codeD1">複製</button></div>
 <pre id="codeD1">// 槳端：按 A → LED 倒數 3、2、1 → 開始每 20 毫秒（每秒 50 筆）廣播三軸加速度
-// 再按一次 A 停止。第二支槳把 PADDLE_ID 改成 2
+// 再按一次 A 停止。
+// P1、P2 用同一支程式：開機顯示 1（P1），按 B 換成 2（P2），再按 B 回到 1。
+// 只有在停止傳送時才能換（傳送中按 B 不會換，避免比賽中跑掉）。
 let PADDLE_ID = 1
 let seq = 0
 let run = 0
@@ -179,6 +181,13 @@ function sendMark (n: number) {
     m.setNumber(NumberFormat.UInt8LE, 2, n)
     radio.sendBuffer(m)
 }
+input.onButtonPressed(Button.B, function () {
+    if (busy || sending) {
+        return
+    }
+    PADDLE_ID = 3 - PADDLE_ID
+    basic.showNumber(PADDLE_ID)
+})
 input.onButtonPressed(Button.A, function () {
     if (busy) {
         return
@@ -188,6 +197,8 @@ input.onButtonPressed(Button.A, function () {
         sendMark(255)
         sendMark(255)
         basic.showIcon(IconNames.No)
+        basic.pause(600)
+        basic.showNumber(PADDLE_ID)
         return
     }
     busy = true
