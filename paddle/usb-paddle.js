@@ -262,11 +262,12 @@ state.rec=rec; state.recs=recs; state.listTakes=listTakes;
 state.feed=t=>stream.feed(t);      // for tests: window.__spPaddle.feed("P1,...\n")
 state.stream=stream;
 
-async function connect(){
-  if(state.connected){ return disconnect(); }
+const AUTO='smartpaddle.padAuto';     // reconnect by itself after a page reload (e.g. changing the course length)
+async function connect(known){
+  if(state.connected){ try{ sessionStorage.removeItem(AUTO); }catch(_){} return disconnect(); }
   if(!hasSerial){ showBig('請用電腦版 Chrome／Edge',1500); return; }
-  try{ port=await navigator.serial.requestPort(); await port.open({baudRate:115200,bufferSize:65536}); }
-  catch(e){ if(e.name!=='NotFoundError') alert('無法開啟序列埠：'+e.message+'\n如果 MakeCode 或感測分析頁正連著 micro:bit，請先關掉。'); return; }
+  try{ port=known||await navigator.serial.requestPort(); await port.open({baudRate:115200,bufferSize:65536}); try{ sessionStorage.setItem(AUTO,'1'); }catch(_){} }
+  catch(e){ if(known) return; if(e.name!=='NotFoundError') alert('無法開啟序列埠：'+e.message+'\n如果 MakeCode 或感測分析頁正連著 micro:bit，請先關掉。'); return; }
   state.connected=true; alive=true; render();
   const dec=new TextDecoderStream(); const closed=port.readable.pipeTo(dec.writable).catch(()=>{}); reader=dec.readable.getReader();
   try{ while(alive){ const {value,done}=await reader.read(); if(done) break; if(value) stream.feed(value); } }catch(e){}
@@ -276,6 +277,7 @@ async function connect(){
 }
 async function disconnect(){ alive=false; try{ await reader.cancel(); }catch(e){} }
 box.querySelector('#spPadBtn').onclick=e=>{ e.currentTarget.blur(); connect(); };
+try{ if(hasSerial && sessionStorage.getItem(AUTO)==='1') navigator.serial.getPorts().then(ps=>{ if(ps.length===1 && !state.connected) connect(ps[0]); }).catch(()=>{}); }catch(e){}
 box.querySelector('#spPadQ').addEventListener('click',e=>e.currentTarget.blur());
 if(qs.get('paddle')==='1' && !hasSerial){ state.connected=true; }   // test hook
 })();
