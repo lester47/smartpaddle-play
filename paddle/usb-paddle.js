@@ -43,7 +43,7 @@ help.innerHTML=`<b>用真的槳划左邊的船（P1）</b>
 <ol>
 <li>槳上的 micro:bit 燒「方法 D 槳端」，插電腦的 micro:bit 燒「方法 D 接收端」（程式在 <a href="sensor/#code" target="_blank" rel="noopener">感測分析頁</a>）。</li>
 <li>接收端插 USB，按「🛶 連接 USB 槳」，選 micro:bit 的序列埠。（MakeCode 網頁或感測頁如果正連著它，要先關掉。）</li>
-<li>按槳上的 <b>A</b>：倒數 3、2、1 後開始傳，遊戲也會自動開始。比賽結束後，槳按 A 停止、再按一次 A 倒數，就會再玩一次。</li>
+<li>按槳上的 <b>A</b>：遊戲跟著倒數 3、2、1 就開始比賽，不用按空白鍵。比賽結束後，槳按 A 停止、再按一次 A，就會再比一場。</li>
 <li>槳往左邊壓下去划＝左槳（A），往右邊划＝右槳（D）。左右交替船才會直直往前。</li>
 <li>划完按槳上的 <b>A</b> 停止傳送。</li>
 </ol>
@@ -99,10 +99,19 @@ const stream=new C.Stream({P,
   },
   onMark(m){
     if(m.id!==1) return;
+    // The paddle's A starts the race by itself (Lester 2026-12-03: no Space needed): the game's own 3-second countdown
+    // starts with the paddle's 3-2-1, so both reach "go" together and the first strokes count.
+    if(m.n<=9) startFromPaddle();
     if(m.n>=1&&m.n<=9) showBig(String(m.n),900);
-    else if(m.n===0){ rec.start(); showBig('開始划！',900); const ph=phase(); if(ph==='IDLE'||ph==='FINISHED'){ const d=window.__dual; if(d&&!d.menuOpen) d.playStartPause(); } }
+    else if(m.n===0){ rec.start(); showBig('開始划！',900); }
     else if(m.n===255){ rec.stop('槳停止'); showBig('槳已停止',1200); }
   }});
+function startFromPaddle(){
+  const d=window.__dual; if(!d||!d.sim) return;
+  if(d.menuOpen){ const ok=document.querySelector('[data-act=apply]'); if(ok) ok.click(); else return; }   // menu open: confirm the current choice
+  const ph=d.sim.state.phase;
+  if(ph==='IDLE'||ph==='FINISHED'||ph==='PAUSED') d.playStartPause();      // FINISHED → new race, PAUSED → continue
+}
 function swapLabel(){ const e=document.getElementById('spPadSwapSt'); if(e) e.textContent=swapped?'（目前：已對調）':'（目前：預設）'; }
 help.addEventListener('click',e=>{ if(e.target.id!=='spPadSwap') return; e.target.blur(); swapped=!swapped;
   try{ localStorage.setItem('smartpaddle.paddleSwap2',swapped?'1':'0'); }catch(_){}
