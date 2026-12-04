@@ -58,3 +58,9 @@ Recommended proper port for the menu redesign (so anchors stop breaking):
 ## 5. Update 22:45 (Lester): course options are now 50 / 100 / 200 / 400 m
 
 Patched directly in the built `index.html` (not in source): `COURSES` became `[50,100,200,400]` and the tooltip map gained `50:"極短示範"` (300 removed). **Codex: make the same change in `src/core/course.ts` and the GameMenu course tooltip map in your source branch**, or the next rebuild brings 300 m back. `guide/index.html` table updated to match. A saved 300 falls back to the default 200.
+
+## 6. Update 2026-12-04 08:50 (Lester: 選單太小、字看不清楚): bigger pre-race menu
+
+The built CSS shrank the menu with `@media (min-width:901px){.d-menu-bg .d-menu{transform:scale(.7)}}`. New add-on `extras/menu-fit.js` (5th script tag in the header block, so `install-build.py` keeps it; `bump-version.py` bumps its `?v=`) overrides that on screens wider than 900px: the menu is scaled to fill up to 92% of the window width / 94% of the height (max 1.6×), recomputed on resize and when the menu's content changes. Measured: 1920×969 → 1.26×, 1280×720 → 1.02×, 1366×657 → 0.93×. Phones (≤900px) unchanged. While the menu is open the floating version badge is hidden and the same text is shown inside the menu, bottom right (the badge used to cover the 音效 button).
+
+**Codex: port this into source** — remove the `scale(.7)` rule in the menu CSS and size the menu to the window (e.g. the same fit logic in GameMenu, or `zoom`/`transform` from a measured fit), keep the version label visible while the menu is open; then delete `extras/menu-fit.js` and its script tag (and its line in `bump-version.py`). Until then, keep the add-on.
